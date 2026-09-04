@@ -22,14 +22,88 @@ apiClient.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
-// ─── Response Interceptor — handle auth errors ────────────────────────────────
+// ─── Response Interceptor — automatic token refresh & queueing ────────────────
+let isRefreshing = false;
+let failedQueue: Array<{
+  resolve: (value?: unknown) => void;
+  reject: (reason?: unknown) => void;
+}> = [];
+
+const processQueue = (error: any = null) => {
+  failedQueue.forEach((prom) => {
+    if (error) {
+      prom.reject(error);
+    } else {
+      prom.resolve();
+    }
+  });
+  failedQueue = [];
+};
+
 apiClient.interceptors.response.use(
   (response) => response,
-  (error) => {
-    if (error.response?.status === 401) {
-      clearAuthData();
-      window.location.href = '/#/login';
+  async (error) => {
+    const originalRequest = error.config;
+
+    // Avoid loops on login or refresh failures
+    const isAuthRoute =
+      originalRequest?.url?.includes('/auth/login') || originalRequest?.url?.includes('/auth/refresh');
+
+    if (error.response?.status === 401 && !originalRequest?._retry && !isAuthRoute) {
+      const refreshToken = (await import('@ai/shared-auth')).getRefreshToken();
+
+      if (!refreshToken) {
+        clearAuthData();
+        window.location.href = '/#/login';
+        return Promise.reject(error);
+      }
+
+      if (isRefreshing) {
+        return new Promise((resolve, reject) => {
+          failedQueue.push({ resolve, reject });
+        })
+          .then(() => {
+            const token = getAccessToken();
+            if (token && originalRequest.headers) {
+              originalRequest.headers['Authorization'] = `Bearer ${token}`;
+            }
+            return apiClient(originalRequest);
+          })
+          .catch((err) => Promise.reject(err));
+      }
+
+      originalRequest._retry = true;
+      isRefreshing = true;
+
+      try {
+        const res = await axios.post(`${API_BASE_URL}/auth/refresh`, {
+          refresh_token: refreshToken,
+        });
+
+        if (res.data?.success && res.data?.data?.access_token) {
+          const { access_token, refresh_token: newRefreshToken } = res.data.data;
+          const { updateTokens } = await import('@ai/shared-auth');
+          updateTokens(access_token, newRefreshToken);
+
+          if (originalRequest.headers) {
+            originalRequest.headers['Authorization'] = `Bearer ${access_token}`;
+          }
+
+          processQueue(null);
+          return apiClient(originalRequest);
+        } else {
+          throw new Error('Refresh failed');
+        }
+      } catch (refreshErr) {
+        processQueue(refreshErr);
+        clearAuthData();
+        window.location.href = '/#/login';
+        return Promise.reject(refreshErr);
+      } finally {
+        isRefreshing = false;
+      }
     }
+
     return Promise.reject(error);
   }
 );

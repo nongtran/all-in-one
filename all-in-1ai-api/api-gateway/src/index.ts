@@ -2,8 +2,9 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
+import rateLimit from 'express-rate-limit';
 import { createProxyMiddleware } from 'http-proxy-middleware';
-
+import authRoutes from './routes/authRoutes';
 
 const app = express();
 const PORT = process.env.PORT || 4000;
@@ -13,9 +14,45 @@ const TEMPLATE_URL = process.env.TEMPLATE_SERVICE_URL || 'http://localhost:4002'
 const AI_GEN_URL = process.env.AI_GEN_SERVICE_URL || 'http://localhost:5001';
 const VIDEO_URL = process.env.VIDEO_SERVICE_URL || 'http://localhost:5002';
 
+// ── Security & CORS ──────────────────────────────────────────────────────────
+const allowedOrigins = process.env.ALLOWED_ORIGINS
+  ? process.env.ALLOWED_ORIGINS.split(',').map((o) => o.trim())
+  : ['http://localhost:3010', 'http://localhost:3011', 'http://localhost:3012', 'http://localhost:3013', 'http://localhost:3014', 'http://localhost:3015', 'http://localhost:3016'];
+
 app.use(helmet({ contentSecurityPolicy: false, crossOriginEmbedderPolicy: false }));
-app.use(cors({ origin: true, credentials: true }));
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      // allow requests with no origin (like mobile apps, curl, server-to-server)
+      if (!origin || allowedOrigins.includes(origin) || process.env.NODE_ENV !== 'production') {
+        callback(null, true);
+      } else {
+        callback(new Error('Blocked by CORS policy'));
+      }
+    },
+    credentials: true,
+  })
+);
 app.use(morgan('dev'));
+
+// ── Rate Limiters ────────────────────────────────────────────────────────────
+const generalLimiter = rateLimit({
+  windowMs: 60 * 1000, // 1 minute
+  max: 120, // 120 requests per minute
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, message: 'Too many requests, please try again later.' },
+});
+
+const aiLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 30, // 30 AI generations per minute per IP
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, message: 'AI generation rate limit reached. Please wait a minute.' },
+});
+
+app.use(generalLimiter);
 
 // ── Health ────────────────────────────────────────────────────────────────────
 app.get('/health', (_, res) =>
@@ -27,41 +64,8 @@ app.get('/health', (_, res) =>
   })
 );
 
-// ── Auth endpoint ─────────────────────────────────────────────────────────────
-app.post('/api/auth/login', express.json(), (req, res) => {
-  const { email, password } = req.body;
-  if (email && password) {
-    return res.json({
-      success: true,
-      data: {
-        id: 1,
-        email,
-        name: email.split('@')[0],
-        avatar: `https://api.dicebear.com/7.x/avataaars/svg?seed=${email}`,
-        access_token: 'dev-token-' + Date.now(),
-        refresh_token: 'dev-refresh-' + Date.now(),
-        expire_time: 86400,
-      },
-    });
-  }
-  return res.status(401).json({ success: false, message: 'Invalid credentials' });
-});
-
-app.get('/api/auth/me', (req, res) => {
-  const authHeader = req.headers.authorization;
-  if (!authHeader) {
-    return res.status(401).json({ success: false, message: 'Unauthenticated' });
-  }
-  return res.json({
-    success: true,
-    data: {
-      id: 1,
-      email: 'creator@ai-platform.studio',
-      name: 'Creative Studio User',
-      avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=creator',
-    },
-  });
-});
+// ── Auth routes (JWT sign, verify, refresh) ──────────────────────────────────
+app.use('/api/auth', express.json(), authRoutes);
 
 // ── In-memory Fallback Job Store for AI & Video ───────────────────────────────
 const aiJobs: Record<string, any> = {};
@@ -265,8 +269,18 @@ app.use(
   })
 );
 
-// Mount AI and Video routers (either proxied or handled directly)
-app.use('/api/ai', aiRouter);
-app.use('/api/video', videoRouter);
+// Mount AI and Video routers (either proxied or handled directly) with rate limiting
+app.use('/api/ai', aiLimiter, aiRouter);
+app.use('/api/video', aiLimiter, videoRouter);
+
+// ── Global Error Handler ──────────────────────────────────────────────────────
+app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  console.error('[Gateway Error]', err?.stack || err);
+  const statusCode = typeof err?.status === 'number' ? err.status : 500;
+  res.status(statusCode).json({
+    success: false,
+    message: err?.message || 'Internal server error',
+  });
+});
 
 app.listen(PORT, () => console.log(`\x1b[34m[api-gateway]\x1b[0m listening on :${PORT}`));

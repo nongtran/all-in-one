@@ -1,5 +1,6 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from typing import Optional, List
 import uvicorn
@@ -7,7 +8,35 @@ import time
 import os
 
 app = FastAPI(title="AI Generation Service", version="0.1.0")
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+
+raw_origins = os.getenv("ALLOWED_ORIGINS", "http://localhost:3010,http://localhost:4000")
+allowed_origins = [o.strip() for o in raw_origins.split(",") if o.strip()]
+if "*" in allowed_origins or os.getenv("ENVIRONMENT") == "development":
+    allow_origins_list = ["*"]
+else:
+    allow_origins_list = allowed_origins
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=allow_origins_list,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+@app.exception_handler(HTTPException)
+async def http_exception_handler(request: Request, exc: HTTPException):
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"success": False, "message": exc.detail},
+    )
+
+@app.exception_handler(Exception)
+async def general_exception_handler(request: Request, exc: Exception):
+    return JSONResponse(
+        status_code=500,
+        content={"success": False, "message": str(exc) or "Internal server error"},
+    )
 
 # ── Request / Response Models ─────────────────────────────────────────────────
 class GenerateImageRequest(BaseModel):
@@ -110,4 +139,5 @@ async def get_job_status(job_id: str):
 
 if __name__ == "__main__":
     port = int(os.getenv("PORT", 5001))
-    uvicorn.run("main:app", host="0.0.0.0", port=port, reload=True)
+    is_dev = os.getenv("ENVIRONMENT", "development").lower() == "development"
+    uvicorn.run("main:app", host="0.0.0.0", port=port, reload=is_dev)

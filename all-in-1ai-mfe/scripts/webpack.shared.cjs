@@ -12,7 +12,7 @@ const ROOT = path.resolve(__dirname, '..');
 const SHARED_SINGLETONS = {
   react: { singleton: true, requiredVersion: '^18.3.1' },
   'react-dom': { singleton: true, requiredVersion: '^18.3.1' },
-  'react-router-dom': { singleton: true, requiredVersion: '^7.0.1' },
+  'react-router-dom': { singleton: true, requiredVersion: '^6.27.0' },
   'react-redux': { singleton: true, requiredVersion: '^9.1.2' },
   redux: { singleton: true },
   'react-i18next': { singleton: true },
@@ -30,12 +30,12 @@ const SHARED_SINGLETONS = {
 };
 
 const SHELL_REMOTES = {
-  mfe_video_creator: 'mfe_video_creator@http://localhost:3011/remoteEntry.js',
-  mfe_images_ai: 'mfe_images_ai@http://localhost:3012/remoteEntry.js',
-  mfe_image_editor: 'mfe_image_editor@http://localhost:3013/remoteEntry.js',
-  mfe_card_design: 'mfe_card_design@http://localhost:3014/remoteEntry.js',
-  mfe_web_builder: 'mfe_web_builder@http://localhost:3015/remoteEntry.js',
-  mfe_diagram_designer: 'mfe_diagram_designer@http://localhost:3016/remoteEntry.js',
+  mfe_video_creator: process.env.MFE_VIDEO_URL || 'mfe_video_creator@http://localhost:3011/remoteEntry.js',
+  mfe_images_ai: process.env.MFE_IMAGES_URL || 'mfe_images_ai@http://localhost:3012/remoteEntry.js',
+  mfe_image_editor: process.env.MFE_EDITOR_URL || 'mfe_image_editor@http://localhost:3013/remoteEntry.js',
+  mfe_card_design: process.env.MFE_CARD_URL || 'mfe_card_design@http://localhost:3014/remoteEntry.js',
+  mfe_web_builder: process.env.MFE_WEB_URL || 'mfe_web_builder@http://localhost:3015/remoteEntry.js',
+  mfe_diagram_designer: process.env.MFE_DIAGRAM_URL || 'mfe_diagram_designer@http://localhost:3016/remoteEntry.js',
 };
 
 function createSharedAlias(appDir) {

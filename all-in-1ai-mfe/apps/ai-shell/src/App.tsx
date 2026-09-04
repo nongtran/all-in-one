@@ -19,22 +19,23 @@ function mfeLazy(factory: () => Promise<{ default: React.ComponentType<any> }>, 
   );
 }
 
-// @ts-ignore
 const VideoCreatorScreen = mfeLazy(() => import('mfe_video_creator/VideoCreator'), 'AI Video Creator');
-// @ts-ignore
 const ImagesAIScreen = mfeLazy(() => import('mfe_images_ai/ImagesAI'), 'Images AI');
-// @ts-ignore
 const ImageEditorScreen = mfeLazy(() => import('mfe_image_editor/ImageEditor'), 'Image Editor');
-// @ts-ignore
 const CardDesignScreen = mfeLazy(() => import('mfe_card_design/CardDesign'), 'Card Design');
-// @ts-ignore
 const WebBuilderScreen = mfeLazy(() => import('mfe_web_builder/WebBuilder'), 'Web Builder');
-// @ts-ignore
 const DiagramDesignerScreen = mfeLazy(() => import('mfe_diagram_designer/DiagramDesigner'), 'Diagram Designer');
 
 const Shell = ({ children }: { children: React.ReactNode }) => (
   <ShellLayout>{children}</ShellLayout>
 );
+
+const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
+  if (!isAuthenticated()) {
+    return <Navigate to="/login" replace />;
+  }
+  return <>{children}</>;
+};
 
 const App: React.FC = () => (
   <HashRouter>
@@ -43,16 +44,79 @@ const App: React.FC = () => (
         {/* Public */}
         <Route path="/login" element={<Login />} />
 
-        {/* Dashboard */}
-        <Route path="/dashboard" element={<Shell><Dashboard /></Shell>} />
+        {/* Protected Dashboard */}
+        <Route
+          path="/dashboard"
+          element={
+            <ProtectedRoute>
+              <Shell>
+                <Dashboard />
+              </Shell>
+            </ProtectedRoute>
+          }
+        />
 
-        {/* MFE Apps */}
-        <Route path="/studio/diagrams/*"    element={<Shell><DiagramDesignerScreen /></Shell>} />
-        <Route path="/studio/video/*"       element={<Shell><VideoCreatorScreen /></Shell>} />
-        <Route path="/studio/images/*"      element={<Shell><ImagesAIScreen /></Shell>} />
-        <Route path="/studio/editor/*"      element={<Shell><ImageEditorScreen /></Shell>} />
-        <Route path="/studio/cards/*"       element={<Shell><CardDesignScreen /></Shell>} />
-        <Route path="/studio/web-builder/*" element={<Shell><WebBuilderScreen /></Shell>} />
+        {/* Protected MFE Apps */}
+        <Route
+          path="/studio/diagrams/*"
+          element={
+            <ProtectedRoute>
+              <Shell>
+                <DiagramDesignerScreen />
+              </Shell>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/studio/video/*"
+          element={
+            <ProtectedRoute>
+              <Shell>
+                <VideoCreatorScreen />
+              </Shell>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/studio/images/*"
+          element={
+            <ProtectedRoute>
+              <Shell>
+                <ImagesAIScreen />
+              </Shell>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/studio/editor/*"
+          element={
+            <ProtectedRoute>
+              <Shell>
+                <ImageEditorScreen />
+              </Shell>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/studio/cards/*"
+          element={
+            <ProtectedRoute>
+              <Shell>
+                <CardDesignScreen />
+              </Shell>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/studio/web-builder/*"
+          element={
+            <ProtectedRoute>
+              <Shell>
+                <WebBuilderScreen />
+              </Shell>
+            </ProtectedRoute>
+          }
+        />
 
         {/* Root redirect */}
         <Route path="/" element={<Navigate to={isAuthenticated() ? '/dashboard' : '/login'} replace />} />

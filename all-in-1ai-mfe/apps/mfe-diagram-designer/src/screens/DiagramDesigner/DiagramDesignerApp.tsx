@@ -49,36 +49,39 @@ const EDGE_TYPES = {
 const DEFAULT_TEMPLATE = DIAGRAM_TEMPLATES[0]; // AWS High-Availability
 const STORAGE_KEY = 'ai_diagram_designer_state';
 
+const getInitialNodes = (): Node[] => {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      if (parsed.nodes?.length) return parsed.nodes;
+    }
+  } catch (e) {
+    console.error(e);
+  }
+  return DEFAULT_TEMPLATE.nodes;
+};
+
+const getInitialEdges = (): Edge[] => {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      if (parsed.edges) return parsed.edges;
+    }
+  } catch (e) {
+    console.error(e);
+  }
+  return DEFAULT_TEMPLATE.edges;
+};
+
 const DiagramDesignerCanvas: React.FC = () => {
   const reactFlowWrapper = useRef<HTMLDivElement>(null);
   const { screenToFlowPosition, fitView, zoomIn, zoomOut } = useReactFlow();
 
   // Load initial from localStorage or default template
-  const [nodes, setNodes, onNodesChange] = useNodesState<Node>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed.nodes?.length) return parsed.nodes;
-      }
-    } catch (e) {
-      console.error(e);
-    }
-    return DEFAULT_TEMPLATE.nodes;
-  });
-
-  const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed.edges) return parsed.edges;
-      }
-    } catch (e) {
-      console.error(e);
-    }
-    return DEFAULT_TEMPLATE.edges;
-  });
+  const [nodes, setNodes, onNodesChange] = useNodesState<Node>(getInitialNodes());
+  const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>(getInitialEdges());
 
   const [diagramTitle, setDiagramTitle] = useState<string>(() => {
     try {

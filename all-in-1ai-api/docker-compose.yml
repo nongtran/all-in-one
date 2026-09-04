@@ -4,70 +4,124 @@ services:
   postgres:
     image: postgres:16-alpine
     container_name: ai_platform_db
+    restart: unless-stopped
     environment:
-      POSTGRES_DB: ai_platform
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: ${POSTGRES_DB:-ai_platform}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
     ports: ["5433:5432"]
     volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-ai_platform}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
     networks: [ai_net]
 
   api-gateway:
     build: ./api-gateway
     container_name: ai_platform_gateway
+    restart: unless-stopped
     ports: ["4000:4000"]
     environment:
-      - NODE_ENV=development
-      - ASSET_SERVICE_URL=http://asset-service:4001
-      - TEMPLATE_SERVICE_URL=http://template-service:4002
-      - AI_GEN_SERVICE_URL=http://ai-generation-service:5001
-      - VIDEO_SERVICE_URL=http://video-processing-service:5002
-      - JWT_SECRET=ai_platform_dev_secret_change_in_prod
-    depends_on: [asset-service, template-service, ai-generation-service, video-processing-service]
+      - NODE_ENV=${NODE_ENV:-development}
+      - PORT=4000
+      - ASSET_SERVICE_URL=${ASSET_SERVICE_URL:-http://asset-service:4001}
+      - TEMPLATE_SERVICE_URL=${TEMPLATE_SERVICE_URL:-http://template-service:4002}
+      - AI_GEN_SERVICE_URL=${AI_GEN_SERVICE_URL:-http://ai-generation-service:5001}
+      - VIDEO_SERVICE_URL=${VIDEO_SERVICE_URL:-http://video-processing-service:5002}
+      - JWT_SECRET=${JWT_SECRET:-ai_platform_dev_secret_change_in_prod}
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-http://localhost:3010,http://localhost:3011,http://localhost:3012,http://localhost:3013,http://localhost:3014,http://localhost:3015,http://localhost:3016}
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:4000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    depends_on:
+      - asset-service
+      - template-service
+      - ai-generation-service
+      - video-processing-service
     networks: [ai_net]
 
   asset-service:
     build: ./asset-service
     container_name: ai_platform_assets
+    restart: unless-stopped
     ports: ["4001:4001"]
     environment:
-      - NODE_ENV=development
+      - NODE_ENV=${NODE_ENV:-development}
       - PORT=4001
       - DB_HOST=postgres
       - DB_PORT=5432
-      - DB_NAME=ai_platform
-      - DB_USER=postgres
-      - DB_PASSWORD=postgres
-    depends_on: [postgres]
+      - DB_NAME=${POSTGRES_DB:-ai_platform}
+      - DB_USER=${POSTGRES_USER:-postgres}
+      - DB_PASSWORD=${POSTGRES_PASSWORD:-postgres}
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:4001/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    depends_on:
+      postgres:
+        condition: service_healthy
     networks: [ai_net]
 
   template-service:
     build: ./template-service
     container_name: ai_platform_templates
+    restart: unless-stopped
     ports: ["4002:4002"]
     environment:
-      - NODE_ENV=development
+      - NODE_ENV=${NODE_ENV:-development}
       - PORT=4002
       - DB_HOST=postgres
-    depends_on: [postgres]
+      - DB_PORT=5432
+      - DB_NAME=${POSTGRES_DB:-ai_platform}
+      - DB_USER=${POSTGRES_USER:-postgres}
+      - DB_PASSWORD=${POSTGRES_PASSWORD:-postgres}
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:4002/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    depends_on:
+      postgres:
+        condition: service_healthy
     networks: [ai_net]
 
   ai-generation-service:
     build: ./ai-generation-service
     container_name: ai_platform_ai_gen
+    restart: unless-stopped
     ports: ["5001:5001"]
     environment:
       - PYTHONPATH=/app
       - PORT=5001
+      - ENVIRONMENT=${ENVIRONMENT:-development}
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-http://localhost:3010,http://localhost:4000}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5001/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
     networks: [ai_net]
 
   video-processing-service:
     build: ./video-processing-service
     container_name: ai_platform_video
+    restart: unless-stopped
     ports: ["5002:5002"]
     environment:
       - PYTHONPATH=/app
       - PORT=5002
+      - ENVIRONMENT=${ENVIRONMENT:-development}
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-http://localhost:3010,http://localhost:4000}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5002/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
     networks: [ai_net]
 
 volumes:

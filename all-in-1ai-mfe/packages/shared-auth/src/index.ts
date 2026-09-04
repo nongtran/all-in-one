@@ -37,6 +37,17 @@ export function getRefreshToken(): string | null {
   return getCurrentUser()?.refresh_token ?? null;
 }
 
+export function updateTokens(accessToken: string, refreshToken?: string): void {
+  const user = getCurrentUser();
+  if (user) {
+    user.access_token = accessToken;
+    if (refreshToken) {
+      user.refresh_token = refreshToken;
+    }
+    setCurrentUser(user);
+  }
+}
+
 export function getUserLanguage(): string {
   return localStorage.getItem(LANG_KEY) || 'vi';
 }

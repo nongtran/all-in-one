@@ -374,6 +374,8 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
   }
 
   // Edge Selected
+  if (!selectedEdge) return null;
+
   return (
     <aside
       style={{
