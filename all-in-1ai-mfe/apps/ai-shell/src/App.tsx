@@ -29,6 +29,8 @@ const ImageEditorScreen = mfeLazy(() => import('mfe_image_editor/ImageEditor'), 
 const CardDesignScreen = mfeLazy(() => import('mfe_card_design/CardDesign'), 'Card Design');
 // @ts-ignore
 const WebBuilderScreen = mfeLazy(() => import('mfe_web_builder/WebBuilder'), 'Web Builder');
+// @ts-ignore
+const DiagramDesignerScreen = mfeLazy(() => import('mfe_diagram_designer/DiagramDesigner'), 'Diagram Designer');
 
 const Shell = ({ children }: { children: React.ReactNode }) => (
   <ShellLayout>{children}</ShellLayout>
@@ -45,6 +47,7 @@ const App: React.FC = () => (
         <Route path="/dashboard" element={<Shell><Dashboard /></Shell>} />
 
         {/* MFE Apps */}
+        <Route path="/studio/diagrams/*"    element={<Shell><DiagramDesignerScreen /></Shell>} />
         <Route path="/studio/video/*"       element={<Shell><VideoCreatorScreen /></Shell>} />
         <Route path="/studio/images/*"      element={<Shell><ImagesAIScreen /></Shell>} />
         <Route path="/studio/editor/*"      element={<Shell><ImageEditorScreen /></Shell>} />

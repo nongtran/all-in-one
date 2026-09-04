@@ -7,6 +7,7 @@ const configs = [
   'apps/mfe-image-editor/webpack.config.js',
   'apps/mfe-card-design/webpack.config.js',
   'apps/mfe-web-builder/webpack.config.js',
+  'apps/mfe-diagram-designer/webpack.config.js',
   'apps/ai-shell/webpack.config.js',
 ];
 

@@ -3,19 +3,20 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard, Video, Sparkles, Paintbrush2,
   CreditCard, Globe, LogOut, ChevronLeft, ChevronRight,
-  Layers3,
+  Layers3, Network,
 } from 'lucide-react';
 import { getCurrentUser, clearAuthData } from '@ai/shared-auth';
 
 interface NavItem { label: string; path: string; icon: React.ElementType; desc: string; color: string; }
 
 const navItems: NavItem[] = [
-  { label: 'Dashboard',    path: '/dashboard',          icon: LayoutDashboard, desc: 'Overview',          color: '#7C3AED' },
-  { label: 'AI Video',     path: '/studio/video',       icon: Video,           desc: 'Video Creator',     color: '#EC4899' },
-  { label: 'Images AI',    path: '/studio/images',      icon: Sparkles,        desc: 'AI Image Gen',      color: '#06B6D4' },
-  { label: 'Image Editor', path: '/studio/editor',      icon: Paintbrush2,     desc: 'Canvas Editor',     color: '#10B981' },
-  { label: 'Card Design',  path: '/studio/cards',       icon: CreditCard,      desc: 'Business Cards',    color: '#F59E0B' },
-  { label: 'Web Builder',  path: '/studio/web-builder', icon: Globe,           desc: 'Visual Builder',    color: '#EF4444' },
+  { label: 'Dashboard',        path: '/dashboard',          icon: LayoutDashboard, desc: 'Overview',          color: '#7C3AED' },
+  { label: 'Diagram Designer', path: '/studio/diagrams',    icon: Network,         desc: 'System & UML',      color: '#8B5CF6' },
+  { label: 'AI Video',         path: '/studio/video',       icon: Video,           desc: 'Video Creator',     color: '#EC4899' },
+  { label: 'Images AI',        path: '/studio/images',      icon: Sparkles,        desc: 'AI Image Gen',      color: '#06B6D4' },
+  { label: 'Image Editor',     path: '/studio/editor',      icon: Paintbrush2,     desc: 'Canvas Editor',     color: '#10B981' },
+  { label: 'Card Design',      path: '/studio/cards',       icon: CreditCard,      desc: 'Business Cards',    color: '#F59E0B' },
+  { label: 'Web Builder',      path: '/studio/web-builder', icon: Globe,           desc: 'Visual Builder',    color: '#EF4444' },
 ];
 
 export const ShellLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {

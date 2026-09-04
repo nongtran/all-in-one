@@ -26,6 +26,7 @@ const SHARED_SINGLETONS = {
   '@ai/shared-ui': { singleton: true, requiredVersion: false },
   '@ai/shared-i18n': { singleton: true, requiredVersion: false },
   '@ai/shared-editor-core': { singleton: true, requiredVersion: false },
+  '@xyflow/react': { singleton: true },
 };
 
 const SHELL_REMOTES = {
@@ -34,6 +35,7 @@ const SHELL_REMOTES = {
   mfe_image_editor: 'mfe_image_editor@http://localhost:3013/remoteEntry.js',
   mfe_card_design: 'mfe_card_design@http://localhost:3014/remoteEntry.js',
   mfe_web_builder: 'mfe_web_builder@http://localhost:3015/remoteEntry.js',
+  mfe_diagram_designer: 'mfe_diagram_designer@http://localhost:3016/remoteEntry.js',
 };
 
 function createSharedAlias(appDir) {
