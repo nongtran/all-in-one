@@ -50,7 +50,14 @@ export const TransformableElement: React.FC<TransformableElementProps> = ({
   children,
 }) => {
   const [isHovered, setIsHovered] = useState(false);
+  const [isRotating, setIsRotating] = useState(false);
+  const [currentAngle, setCurrentAngle] = useState(rotation);
+  const elementRef = useRef<HTMLDivElement | null>(null);
   const dragOccurredRef = useRef(false);
+
+  useEffect(() => {
+    setCurrentAngle(rotation);
+  }, [rotation]);
 
   // Mouse down / Drag handler
   const handleMouseDown = useCallback(
@@ -96,6 +103,65 @@ export const TransformableElement: React.FC<TransformableElementProps> = ({
       window.addEventListener('mouseup', onMouseUp);
     },
     [id, x, y, width, height, rotation, zoom, isEditing, onSelect, onChange]
+  );
+
+  // Rotation drag handler
+  const handleRotateStart = useCallback(
+    (e: React.MouseEvent) => {
+      e.stopPropagation();
+      e.preventDefault();
+
+      if (!elementRef.current) return;
+      const rect = elementRef.current.getBoundingClientRect();
+      const centerX = rect.left + rect.width / 2;
+      const centerY = rect.top + rect.height / 2;
+
+      setIsRotating(true);
+
+      const onMouseMove = (moveEvent: MouseEvent) => {
+        const deltaX = moveEvent.clientX - centerX;
+        const deltaY = moveEvent.clientY - centerY;
+
+        let angleDeg = Math.round((Math.atan2(deltaY, deltaX) * 180) / Math.PI) + 90;
+
+        if (angleDeg < 0) angleDeg += 360;
+        if (angleDeg >= 360) angleDeg -= 360;
+
+        // Snap to 15 degrees if Shift key is pressed, or near 0/90/180/270
+        if (moveEvent.shiftKey) {
+          angleDeg = Math.round(angleDeg / 15) * 15;
+          if (angleDeg === 360) angleDeg = 0;
+        } else if (Math.abs(angleDeg - 0) < 3 || Math.abs(angleDeg - 360) < 3) {
+          angleDeg = 0;
+        } else if (Math.abs(angleDeg - 90) < 3) {
+          angleDeg = 90;
+        } else if (Math.abs(angleDeg - 180) < 3) {
+          angleDeg = 180;
+        } else if (Math.abs(angleDeg - 270) < 3) {
+          angleDeg = 270;
+        }
+
+        setCurrentAngle(angleDeg);
+
+        onChange?.(id, {
+          x,
+          y,
+          width,
+          height,
+          rotation: angleDeg,
+        });
+      };
+
+      const onMouseUp = () => {
+        setIsRotating(false);
+        window.removeEventListener('mousemove', onMouseMove);
+        window.removeEventListener('mouseup', onMouseUp);
+      };
+
+      window.addEventListener('mousemove', onMouseMove);
+      window.addEventListener('mouseup', onMouseUp);
+    },
+    [id, x, y, width, height, onChange]
   );
 
   // Click handler to select and stop propagation
@@ -231,6 +297,7 @@ export const TransformableElement: React.FC<TransformableElementProps> = ({
 
   return (
     <div
+      ref={elementRef}
       onMouseDown={handleMouseDown}
       onClick={handleClick}
       onDoubleClick={handleDoubleClick}
@@ -280,7 +347,7 @@ export const TransformableElement: React.FC<TransformableElementProps> = ({
             }}
           />
 
-          {/* Quick Action Floating Bar above layer with Layering Controls */}
+          {/* Quick Action Floating Bar above layer with Layering and Rotation Controls */}
           <div
             onMouseDown={(e) => e.stopPropagation()}
             onClick={(e) => e.stopPropagation()}
@@ -350,6 +417,20 @@ export const TransformableElement: React.FC<TransformableElementProps> = ({
               </button>
             )}
             <div style={{ width: 1, height: 12, background: 'rgba(255,255,255,0.15)', margin: '0 2px' }} />
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                const nextAngle = ((rotation || 0) + 90) % 360;
+                onChange?.(id, { x, y, width, height, rotation: nextAngle });
+              }}
+              title="Rotate 90° Clockwise"
+              style={{
+                ...buttonStyle,
+                color: accentColor,
+              }}
+            >
+              ↻ 90°
+            </button>
             {onDuplicate && (
               <button
                 onClick={(e) => {
@@ -379,6 +460,92 @@ export const TransformableElement: React.FC<TransformableElementProps> = ({
               </button>
             )}
           </div>
+
+          {/* Interactive Rotate Handle Stem and Knob */}
+          {!isEditing && (
+            <div
+              onMouseDown={handleRotateStart}
+              title="Drag to Rotate object (Hold Shift to snap to 15°)"
+              style={{
+                position: 'absolute',
+                top: -24,
+                left: '50%',
+                transform: 'translateX(-50%)',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                zIndex: 45,
+                cursor: 'grab',
+              }}
+            >
+              {/* Rotate Knob */}
+              <div
+                style={{
+                  width: 14,
+                  height: 14,
+                  borderRadius: '50%',
+                  backgroundColor: '#FFFFFF',
+                  border: `2px solid ${accentColor}`,
+                  boxShadow: '0 2px 8px rgba(0,0,0,0.5)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: isRotating ? 'grabbing' : 'grab',
+                  transition: 'transform 0.1s',
+                }}
+                onMouseEnter={(e) => (e.currentTarget.style.transform = 'scale(1.25)')}
+                onMouseLeave={(e) => (e.currentTarget.style.transform = 'scale(1)')}
+              >
+                <svg
+                  width="8"
+                  height="8"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke={accentColor}
+                  strokeWidth="3.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  style={{ pointerEvents: 'none' }}
+                >
+                  <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67" />
+                </svg>
+              </div>
+              {/* Connecting Stem Line */}
+              <div
+                style={{
+                  width: 1.5,
+                  height: 10,
+                  backgroundColor: accentColor,
+                  pointerEvents: 'none',
+                }}
+              />
+            </div>
+          )}
+
+          {/* Live Rotation Degree Tooltip when Rotating */}
+          {isRotating && (
+            <div
+              style={{
+                position: 'absolute',
+                top: -50,
+                left: '50%',
+                transform: 'translateX(-50%)',
+                background: 'rgba(15,23,42,0.95)',
+                border: `1px solid ${accentColor}`,
+                color: '#FFFFFF',
+                padding: '2px 8px',
+                borderRadius: 4,
+                fontSize: 11,
+                fontWeight: 700,
+                pointerEvents: 'none',
+                zIndex: 60,
+                whiteSpace: 'nowrap',
+                boxShadow: '0 4px 12px rgba(0,0,0,0.6)',
+              }}
+            >
+              {currentAngle}°
+            </div>
+          )}
 
           {/* 8 Cardinal & Diagonal Resize Handles */}
           {width !== undefined && height !== undefined && !isEditing && (

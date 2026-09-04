@@ -24,6 +24,9 @@ export interface ShapeItem {
     name: string;
     src: string;
     type?: 'svg' | 'canvas';
+    shapeType?: string;
+    svgPath?: string;
+    viewBox?: string;
 }
 export interface AvatarItem {
     id: string;

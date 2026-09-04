@@ -29,11 +29,13 @@ import {
 import { apiClient } from '@ai/shared-api';
 import { TransformableElement } from '@ai/shared-editor-core';
 import type { ImageItem, BackgroundItem, ShapeItem } from '@ai/shared-types';
+import { DEFAULT_SHAPES, renderShapeSvg, getShapeDefinition } from './shapesData';
 
 interface CanvasLayer {
   id: string;
   type: 'image' | 'text' | 'shape';
   name: string;
+  shapeType?: string;
   x: number;
   y: number;
   width?: number;
@@ -83,7 +85,7 @@ export const ImageEditorApp: React.FC = () => {
   // Backend Assets State
   const [assetsImages, setAssetsImages] = useState<ImageItem[]>([]);
   const [assetsBackgrounds, setAssetsBackgrounds] = useState<BackgroundItem[]>([]);
-  const [assetsShapes, setAssetsShapes] = useState<ShapeItem[]>([]);
+  const [assetsShapes, setAssetsShapes] = useState<ShapeItem[]>(DEFAULT_SHAPES);
 
   // Canvas Viewport Controls
   const [zoomLevel, setZoomLevel] = useState(100);
@@ -125,9 +127,14 @@ export const ImageEditorApp: React.FC = () => {
 
       if (imgRes.data?.data) setAssetsImages(imgRes.data.data);
       if (bgRes.data?.data) setAssetsBackgrounds(bgRes.data.data);
-      if (shapeRes.data?.data) setAssetsShapes(shapeRes.data.data);
+      if (shapeRes.data?.data && shapeRes.data.data.length > 0) {
+        setAssetsShapes(shapeRes.data.data);
+      } else {
+        setAssetsShapes(DEFAULT_SHAPES);
+      }
     } catch (err) {
       console.error('Failed to load editor assets', err);
+      setAssetsShapes(DEFAULT_SHAPES);
     }
   };
 
@@ -149,6 +156,7 @@ export const ImageEditorApp: React.FC = () => {
     );
   };
 
+  // Quick Elements Add
   const handleAddImage = (src: string, name = 'Image Layer', dropX = 80, dropY = 80) => {
     const newLayer: CanvasLayer = {
       id: `img-${Date.now()}`,
@@ -156,8 +164,8 @@ export const ImageEditorApp: React.FC = () => {
       name,
       x: dropX,
       y: dropY,
-      width: 320,
-      height: 240,
+      width: 240,
+      height: 180,
       content: src,
       opacity: 1,
       rotation: 0,
@@ -170,10 +178,10 @@ export const ImageEditorApp: React.FC = () => {
     const newLayer: CanvasLayer = {
       id: `txt-${Date.now()}`,
       type: 'text',
-      name: 'Heading Text',
+      name: 'Text Layer',
       x: dropX,
       y: dropY,
-      content: 'Double-click to edit text',
+      content: 'Double click to edit',
       fontSize: 28,
       color: '#FFFFFF',
       fontFamily: 'Inter',
@@ -186,15 +194,17 @@ export const ImageEditorApp: React.FC = () => {
   };
 
   const handleAddShape = (shape: ShapeItem, dropX = 120, dropY = 120) => {
+    const shapeDef = getShapeDefinition(shape.shapeType || shape.name || shape.id, shape.name);
     const newLayer: CanvasLayer = {
       id: `shp-${Date.now()}`,
       type: 'shape',
-      name: shape.name || 'Shape Layer',
+      shapeType: shapeDef.shapeType,
+      name: shape.name || shapeDef.name || 'Shape Layer',
       x: dropX,
       y: dropY,
-      width: 120,
-      height: 120,
-      content: shape.src,
+      width: 140,
+      height: 140,
+      content: shape.src || shapeDef.svgDataUri(),
       color: '#7C3AED',
       opacity: 1,
       rotation: 0,
@@ -375,7 +385,7 @@ export const ImageEditorApp: React.FC = () => {
   };
 
   // Export Canvas to PNG
-  const handleExport = () => {
+  const handleExport = async () => {
     const canvas = document.createElement('canvas');
     canvas.width = 640;
     canvas.height = 440;
@@ -387,13 +397,66 @@ export const ImageEditorApp: React.FC = () => {
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
     // Draw layers in order from bottom to top
-    layers.forEach((layer) => {
+    for (const layer of layers) {
+      ctx.save();
+      const x = layer.x;
+      const y = layer.y;
+      const w = layer.width || 120;
+      const h = layer.height || 120;
+      const rot = ((layer.rotation || 0) * Math.PI) / 180;
+      const op = layer.opacity ?? 1;
+
+      ctx.globalAlpha = op;
+      ctx.translate(x + w / 2, y + h / 2);
+      if (rot !== 0) ctx.rotate(rot);
+      ctx.translate(-w / 2, -h / 2);
+
       if (layer.type === 'text' && layer.content) {
         ctx.fillStyle = layer.color || '#ffffff';
         ctx.font = `bold ${layer.fontSize || 32}px ${layer.fontFamily || 'Inter'}`;
-        ctx.fillText(layer.content, layer.x, layer.y + (layer.fontSize || 32));
+        ctx.fillText(layer.content, 0, (layer.fontSize || 32));
+      } else if (layer.type === 'shape') {
+        const shapeDef = getShapeDefinition(layer.shapeType || layer.name, layer.name);
+        const svgContent =
+          shapeDef.id === 'circle'
+            ? `<circle cx="50" cy="50" r="46" fill="${layer.color || '#7C3AED'}"/>`
+            : shapeDef.id === 'oval'
+            ? `<ellipse cx="50" cy="50" rx="46" ry="30" fill="${layer.color || '#7C3AED'}"/>`
+            : shapeDef.id === 'rounded-rectangle'
+            ? `<rect x="4" y="4" width="92" height="92" rx="20" ry="20" fill="${layer.color || '#7C3AED'}"/>`
+            : shapeDef.id === 'rectangle'
+            ? `<rect x="4" y="4" width="92" height="92" rx="4" fill="${layer.color || '#7C3AED'}"/>`
+            : shapeDef.pathD
+            ? `<path d="${shapeDef.pathD}" fill="${layer.color || '#7C3AED'}"/>`
+            : `<rect x="4" y="4" width="92" height="92" rx="4" fill="${layer.color || '#7C3AED'}"/>`;
+
+        const svgData = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
+          `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${shapeDef.viewBox}" preserveAspectRatio="none" width="${w}" height="${h}">${svgContent}</svg>`
+        )}`;
+
+        await new Promise((resolve) => {
+          const img = new Image();
+          img.onload = () => {
+            ctx.drawImage(img, 0, 0, w, h);
+            resolve(null);
+          };
+          img.onerror = () => resolve(null);
+          img.src = svgData;
+        });
+      } else if (layer.type === 'image' && layer.content) {
+        await new Promise((resolve) => {
+          const img = new Image();
+          img.crossOrigin = 'anonymous';
+          img.onload = () => {
+            ctx.drawImage(img, 0, 0, w, h);
+            resolve(null);
+          };
+          img.onerror = () => resolve(null);
+          img.src = layer.content!;
+        });
       }
-    });
+      ctx.restore();
+    }
 
     const link = document.createElement('a');
     link.download = 'edited-design.png';
@@ -684,28 +747,81 @@ export const ImageEditorApp: React.FC = () => {
           {/* TAB: SHAPES */}
           {activeTab === 'shapes' && (
             <div>
-              <div style={{ fontSize: 12, fontWeight: 700, color: '#94A3B8', marginBottom: 10 }}>Vector Shapes</div>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+                <span style={{ fontSize: 12, fontWeight: 700, color: '#94A3B8' }}>Vector Shapes</span>
+                <span style={{ fontSize: 10, color: '#64748B' }}>{assetsShapes.length} shapes</span>
+              </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 8 }}>
-                {assetsShapes.map((shape, i) => (
-                  <div
-                    key={shape.id || i}
-                    draggable
-                    onDragStart={(e) => handleDragStartFromSidebar(e, 'shape', shape)}
-                    onClick={() => handleAddShape(shape)}
-                    style={{
-                      padding: 12,
-                      background: 'rgba(255,255,255,0.03)',
-                      border: '1px solid rgba(255,255,255,0.08)',
-                      borderRadius: 8,
-                      cursor: 'grab',
-                      textAlign: 'center',
-                      fontSize: 12,
-                      color: '#CBD5E1',
-                    }}
-                  >
-                    {shape.name}
-                  </div>
-                ))}
+                {assetsShapes.map((shape, i) => {
+                  const shapeDef = getShapeDefinition(shape.shapeType || shape.name || shape.id, shape.name);
+                  return (
+                    <div
+                      key={shape.id || i}
+                      draggable
+                      onDragStart={(e) => handleDragStartFromSidebar(e, 'shape', shape)}
+                      onClick={() => handleAddShape(shape)}
+                      title={`Click or drag ${shape.name} onto canvas`}
+                      style={{
+                        padding: '12px 6px',
+                        background: 'rgba(255,255,255,0.03)',
+                        border: '1px solid rgba(255,255,255,0.08)',
+                        borderRadius: 8,
+                        cursor: 'grab',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 8,
+                        transition: 'all 0.15s ease',
+                      }}
+                      onMouseEnter={(e) => {
+                        e.currentTarget.style.background = 'rgba(124, 58, 237, 0.15)';
+                        e.currentTarget.style.borderColor = '#7C3AED';
+                      }}
+                      onMouseLeave={(e) => {
+                        e.currentTarget.style.background = 'rgba(255,255,255,0.03)';
+                        e.currentTarget.style.borderColor = 'rgba(255,255,255,0.08)';
+                      }}
+                    >
+                      <div
+                        style={{
+                          width: 40,
+                          height: 40,
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          pointerEvents: 'none',
+                        }}
+                      >
+                        <svg
+                          viewBox={shapeDef.viewBox}
+                          style={{
+                            width: 32,
+                            height: 32,
+                            filter: 'drop-shadow(0 2px 4px rgba(0,0,0,0.3))',
+                          }}
+                        >
+                          {shapeDef.render('#A78BFA')}
+                        </svg>
+                      </div>
+                      <span
+                        style={{
+                          fontSize: 11,
+                          fontWeight: 500,
+                          color: '#CBD5E1',
+                          textAlign: 'center',
+                          whiteSpace: 'nowrap',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          maxWidth: '100%',
+                          padding: '0 2px',
+                        }}
+                      >
+                        {shape.name}
+                      </span>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}
@@ -988,11 +1104,16 @@ export const ImageEditorApp: React.FC = () => {
                       style={{
                         width: '100%',
                         height: '100%',
-                        background: layer.color || '#7C3AED',
-                        borderRadius: layer.name.toLowerCase().includes('circle') ? '50%' : 8,
                         opacity: layer.opacity ?? 1,
+                        pointerEvents: 'none',
+                        userSelect: 'none',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
                       }}
-                    />
+                    >
+                      {renderShapeSvg(layer.shapeType || layer.name, layer.color || '#7C3AED', layer.name)}
+                    </div>
                   )}
                 </TransformableElement>
               );
@@ -1274,6 +1395,157 @@ export const ImageEditorApp: React.FC = () => {
                 </div>
               )}
 
+              {selectedLayer.type === 'shape' && (
+                <div>
+                  {/* Shape preview badge */}
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 10,
+                      padding: '8px 10px',
+                      background: 'rgba(255,255,255,0.03)',
+                      borderRadius: 8,
+                      marginBottom: 14,
+                      border: '1px solid rgba(255,255,255,0.06)',
+                    }}
+                  >
+                    <div
+                      style={{
+                        width: 28,
+                        height: 28,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        flexShrink: 0,
+                      }}
+                    >
+                      {renderShapeSvg(selectedLayer.shapeType || selectedLayer.name, selectedLayer.color || '#7C3AED', selectedLayer.name)}
+                    </div>
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <div style={{ fontSize: 12, fontWeight: 600, color: '#F1F5F9' }}>
+                        {selectedLayer.name}
+                      </div>
+                      <div style={{ fontSize: 10, color: '#64748B' }}>
+                        {Math.round(selectedLayer.width || 140)} × {Math.round(selectedLayer.height || 140)} px
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Fill Color */}
+                  <div style={{ marginBottom: 14 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                      <label style={{ fontSize: 11, color: '#64748B' }}>Fill Color</label>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <input
+                          type="color"
+                          value={selectedLayer.color || '#7C3AED'}
+                          onChange={(e) => updateSelectedLayer({ color: e.target.value })}
+                          style={{
+                            width: 22,
+                            height: 22,
+                            padding: 0,
+                            border: 'none',
+                            borderRadius: 4,
+                            cursor: 'pointer',
+                            background: 'transparent',
+                          }}
+                        />
+                        <span style={{ fontSize: 10, fontFamily: 'monospace', color: '#94A3B8' }}>
+                          {selectedLayer.color || '#7C3AED'}
+                        </span>
+                      </div>
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 6 }}>
+                      {[
+                        '#7C3AED',
+                        '#10B981',
+                        '#3B82F6',
+                        '#EF4444',
+                        '#F59E0B',
+                        '#EC4899',
+                        '#06B6D4',
+                        '#8B5CF6',
+                        '#FFFFFF',
+                        '#64748B',
+                        '#1E293B',
+                        '#0F172A',
+                      ].map((col) => (
+                        <div
+                          key={col}
+                          onClick={() => updateSelectedLayer({ color: col })}
+                          title={col}
+                          style={{
+                            height: 24,
+                            borderRadius: 4,
+                            background: col,
+                            cursor: 'pointer',
+                            border: selectedLayer.color === col ? '2px solid #fff' : '1px solid rgba(255,255,255,0.1)',
+                            boxShadow: selectedLayer.color === col ? '0 0 6px rgba(255,255,255,0.4)' : 'none',
+                          }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Shape Opacity */}
+                  <div style={{ marginBottom: 14 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: '#CBD5E1', marginBottom: 4 }}>
+                      <span>Opacity</span>
+                      <span>{Math.round((selectedLayer.opacity ?? 1) * 100)}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={10}
+                      max={100}
+                      value={Math.round((selectedLayer.opacity ?? 1) * 100)}
+                      onChange={(e) => updateSelectedLayer({ opacity: Number(e.target.value) / 100 })}
+                      style={{ width: '100%' }}
+                    />
+                  </div>
+
+                  {/* Quick Actions */}
+                  <div>
+                    <label style={{ fontSize: 11, color: '#64748B', display: 'block', marginBottom: 6 }}>Quick Actions</label>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <button
+                        onClick={() => {
+                          const size = Math.max(selectedLayer.width || 140, selectedLayer.height || 140);
+                          updateSelectedLayer({ width: size, height: size });
+                        }}
+                        style={{
+                          flex: 1,
+                          padding: '6px 8px',
+                          background: 'rgba(255,255,255,0.05)',
+                          border: '1px solid rgba(255,255,255,0.08)',
+                          borderRadius: 6,
+                          color: '#CBD5E1',
+                          fontSize: 11,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        Square (1:1)
+                      </button>
+                      <button
+                        onClick={() => updateSelectedLayer({ width: 140, height: 140, rotation: 0 })}
+                        style={{
+                          flex: 1,
+                          padding: '6px 8px',
+                          background: 'rgba(255,255,255,0.05)',
+                          border: '1px solid rgba(255,255,255,0.08)',
+                          borderRadius: 6,
+                          color: '#CBD5E1',
+                          fontSize: 11,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        Reset Size
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
               {selectedLayer.type === 'image' && (
                 <div>
                   <div style={{ marginBottom: 10 }}>
@@ -1292,6 +1564,89 @@ export const ImageEditorApp: React.FC = () => {
                   </div>
                 </div>
               )}
+
+              {/* Universal Rotation & Transform Controls */}
+              <div style={{ marginTop: 14, borderTop: '1px solid rgba(255,255,255,0.06)', paddingTop: 14 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                  <label style={{ fontSize: 11, color: '#64748B' }}>Rotation</label>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                    <input
+                      type="number"
+                      min={-360}
+                      max={360}
+                      value={selectedLayer.rotation || 0}
+                      onChange={(e) => updateSelectedLayer({ rotation: Number(e.target.value) })}
+                      style={{
+                        width: 48,
+                        padding: '2px 4px',
+                        background: 'rgba(255,255,255,0.05)',
+                        border: '1px solid rgba(255,255,255,0.1)',
+                        borderRadius: 4,
+                        color: '#F1F5F9',
+                        fontSize: 11,
+                        textAlign: 'right',
+                        outline: 'none',
+                      }}
+                    />
+                    <span style={{ fontSize: 11, color: '#94A3B8' }}>°</span>
+                  </div>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={360}
+                  value={selectedLayer.rotation || 0}
+                  onChange={(e) => updateSelectedLayer({ rotation: Number(e.target.value) })}
+                  style={{ width: '100%', marginBottom: 8 }}
+                />
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 4 }}>
+                  <button
+                    onClick={() => updateSelectedLayer({ rotation: ((selectedLayer.rotation || 0) - 90 + 360) % 360 })}
+                    style={{
+                      padding: '4px 6px',
+                      background: 'rgba(255,255,255,0.04)',
+                      border: '1px solid rgba(255,255,255,0.08)',
+                      borderRadius: 4,
+                      color: '#CBD5E1',
+                      fontSize: 10,
+                      cursor: 'pointer',
+                    }}
+                    title="Rotate -90°"
+                  >
+                    ↺ -90°
+                  </button>
+                  <button
+                    onClick={() => updateSelectedLayer({ rotation: ((selectedLayer.rotation || 0) + 90) % 360 })}
+                    style={{
+                      padding: '4px 6px',
+                      background: 'rgba(255,255,255,0.04)',
+                      border: '1px solid rgba(255,255,255,0.08)',
+                      borderRadius: 4,
+                      color: '#CBD5E1',
+                      fontSize: 10,
+                      cursor: 'pointer',
+                    }}
+                    title="Rotate +90°"
+                  >
+                    ↻ +90°
+                  </button>
+                  <button
+                    onClick={() => updateSelectedLayer({ rotation: 0 })}
+                    style={{
+                      padding: '4px 6px',
+                      background: 'rgba(255,255,255,0.04)',
+                      border: '1px solid rgba(255,255,255,0.08)',
+                      borderRadius: 4,
+                      color: '#CBD5E1',
+                      fontSize: 10,
+                      cursor: 'pointer',
+                    }}
+                    title="Reset Rotation to 0°"
+                  >
+                    0° Reset
+                  </button>
+                </div>
+              </div>
             </div>
           )}
         </aside>

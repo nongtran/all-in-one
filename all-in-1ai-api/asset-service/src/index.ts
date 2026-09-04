@@ -23,11 +23,24 @@ const mockBackgrounds = Array.from({ length: 12 }, (_, i) => ({
   type: ['image','gradient','color'][i%3] as 'image'|'gradient'|'color',
 }));
 
-const mockShapes = Array.from({ length: 10 }, (_, i) => ({
-  id: uuidv4(), name: ['Circle','Rectangle','Triangle','Star','Arrow','Diamond','Heart','Pentagon','Hexagon','Oval'][i],
-  src: `data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='100' height='100'><circle cx='50' cy='50' r='40' fill='%237C3AED'/></svg>`,
-  type: 'svg',
-}));
+const mockShapes = [
+  { id: 'rectangle', name: 'Rectangle', shapeType: 'rectangle', src: `data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect x='4' y='4' width='92' height='92' rx='4' fill='%237C3AED'/></svg>`, type: 'svg' },
+  { id: 'rounded-rectangle', name: 'Rounded Rectangle', shapeType: 'rounded-rectangle', src: `data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect x='4' y='4' width='92' height='92' rx='20' ry='20' fill='%237C3AED'/></svg>`, type: 'svg' },
+  { id: 'circle', name: 'Circle', shapeType: 'circle', src: `data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='46' fill='%237C3AED'/></svg>`, type: 'svg' },
+  { id: 'oval', name: 'Oval', shapeType: 'oval', src: `data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><ellipse cx='50' cy='50' rx='46' ry='30' fill='%237C3AED'/></svg>`, type: 'svg' },
+  { id: 'triangle', name: 'Triangle', shapeType: 'triangle', src: `data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><polygon points='50,6 94,94 6,94' fill='%237C3AED'/></svg>`, type: 'svg' },
+  { id: 'star', name: 'Star', shapeType: 'star', src: `data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><polygon points='50,4 64,36 98,36 71,57 81,94 50,71 19,94 29,57 2,36 36,36' fill='%237C3AED'/></svg>`, type: 'svg' },
+  { id: 'diamond', name: 'Diamond', shapeType: 'diamond', src: `data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><polygon points='50,4 96,50 50,96 4,50' fill='%237C3AED'/></svg>`, type: 'svg' },
+  { id: 'heart', name: 'Heart', shapeType: 'heart', src: `data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><path d='M50 88.9L16.7 55.6C7.2 46.1 7.2 30.9 16.7 21.4C26.2 11.9 41.4 11.9 50.9 21.4L50 22.3L49.1 21.4C58.6 11.9 73.8 11.9 83.3 21.4C92.8 30.9 92.8 46.1 83.3 55.6L50 88.9Z' fill='%237C3AED'/></svg>`, type: 'svg' },
+  { id: 'arrow', name: 'Arrow Right', shapeType: 'arrow', src: `data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><path d='M6 36 H52 V16 L94 50 L52 84 V64 H6 Z' fill='%237C3AED'/></svg>`, type: 'svg' },
+  { id: 'arrow-up', name: 'Arrow Up', shapeType: 'arrow-up', src: `data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><path d='M36 94 V48 H16 L50 6 L84 48 H64 V94 Z' fill='%237C3AED'/></svg>`, type: 'svg' },
+  { id: 'pentagon', name: 'Pentagon', shapeType: 'pentagon', src: `data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><polygon points='50,4 96,38 78,96 22,96 4,38' fill='%237C3AED'/></svg>`, type: 'svg' },
+  { id: 'hexagon', name: 'Hexagon', shapeType: 'hexagon', src: `data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><polygon points='50,4 96,28 96,72 50,96 4,72 4,28' fill='%237C3AED'/></svg>`, type: 'svg' },
+  { id: 'speech-bubble', name: 'Speech Bubble', shapeType: 'speech-bubble', src: `data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><path d='M8 18 C8 10 16 4 26 4 H74 C84 4 92 10 92 18 V60 C92 68 84 74 74 74 H36 L18 90 V74 H26 C16 74 8 68 8 60 Z' fill='%237C3AED'/></svg>`, type: 'svg' },
+  { id: 'cloud', name: 'Cloud', shapeType: 'cloud', src: `data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><path d='M25 75 A18 18 0 0 1 20 42 A24 24 0 0 1 65 32 A20 20 0 0 1 85 55 A16 16 0 0 1 78 75 Z' fill='%237C3AED'/></svg>`, type: 'svg' },
+  { id: 'shield', name: 'Shield', shapeType: 'shield', src: `data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><path d='M50 6 L88 20 V50 C88 74 50 94 50 94 C50 94 12 74 12 50 V20 Z' fill='%237C3AED'/></svg>`, type: 'svg' },
+  { id: 'plus', name: 'Plus', shapeType: 'plus', src: `data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><polygon points='36,4 64,4 64,36 96,36 96,64 64,64 64,96 36,96 36,64 4,64 4,36 36,36' fill='%237C3AED'/></svg>`, type: 'svg' },
+];
 
 const mockAvatars = Array.from({ length: 8 }, (_, i) => ({
   id: uuidv4(), name: `Avatar ${i+1}`,

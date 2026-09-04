@@ -3,6 +3,7 @@ import { useState, useEffect, useRef } from 'react';
 import { Paintbrush2, Move, Download, Layers, Type, Image as ImageIcon, Shapes, Sparkles, Sliders, ZoomIn, ZoomOut, Trash2, Plus, Wand2, Maximize2, Scissors, Check, Upload, ArrowUp, ArrowDown, ArrowUpToLine, ArrowDownToLine, Edit3, } from 'lucide-react';
 import { apiClient } from '@ai/shared-api';
 import { TransformableElement } from '@ai/shared-editor-core';
+import { DEFAULT_SHAPES, renderShapeSvg, getShapeDefinition } from './shapesData';
 export const ImageEditorApp = () => {
     const [layers, setLayers] = useState([
         {
@@ -38,7 +39,7 @@ export const ImageEditorApp = () => {
     // Backend Assets State
     const [assetsImages, setAssetsImages] = useState([]);
     const [assetsBackgrounds, setAssetsBackgrounds] = useState([]);
-    const [assetsShapes, setAssetsShapes] = useState([]);
+    const [assetsShapes, setAssetsShapes] = useState(DEFAULT_SHAPES);
     // Canvas Viewport Controls
     const [zoomLevel, setZoomLevel] = useState(100);
     const [canvasBgColor, setCanvasBgColor] = useState('#121226');
@@ -74,11 +75,16 @@ export const ImageEditorApp = () => {
                 setAssetsImages(imgRes.data.data);
             if (bgRes.data?.data)
                 setAssetsBackgrounds(bgRes.data.data);
-            if (shapeRes.data?.data)
+            if (shapeRes.data?.data && shapeRes.data.data.length > 0) {
                 setAssetsShapes(shapeRes.data.data);
+            }
+            else {
+                setAssetsShapes(DEFAULT_SHAPES);
+            }
         }
         catch (err) {
             console.error('Failed to load editor assets', err);
+            setAssetsShapes(DEFAULT_SHAPES);
         }
     };
     const selectedLayer = layers.find((l) => l.id === selectedLayerId);
@@ -90,6 +96,7 @@ export const ImageEditorApp = () => {
     const handleLayerChange = (id, updates) => {
         setLayers((prev) => prev.map((l) => (l.id === id ? { ...l, ...updates } : l)));
     };
+    // Quick Elements Add
     const handleAddImage = (src, name = 'Image Layer', dropX = 80, dropY = 80) => {
         const newLayer = {
             id: `img-${Date.now()}`,
@@ -97,8 +104,8 @@ export const ImageEditorApp = () => {
             name,
             x: dropX,
             y: dropY,
-            width: 320,
-            height: 240,
+            width: 240,
+            height: 180,
             content: src,
             opacity: 1,
             rotation: 0,
@@ -110,10 +117,10 @@ export const ImageEditorApp = () => {
         const newLayer = {
             id: `txt-${Date.now()}`,
             type: 'text',
-            name: 'Heading Text',
+            name: 'Text Layer',
             x: dropX,
             y: dropY,
-            content: 'Double-click to edit text',
+            content: 'Double click to edit',
             fontSize: 28,
             color: '#FFFFFF',
             fontFamily: 'Inter',
@@ -125,15 +132,17 @@ export const ImageEditorApp = () => {
         setEditingTextId(newLayer.id);
     };
     const handleAddShape = (shape, dropX = 120, dropY = 120) => {
+        const shapeDef = getShapeDefinition(shape.shapeType || shape.name || shape.id, shape.name);
         const newLayer = {
             id: `shp-${Date.now()}`,
             type: 'shape',
-            name: shape.name || 'Shape Layer',
+            shapeType: shapeDef.shapeType,
+            name: shape.name || shapeDef.name || 'Shape Layer',
             x: dropX,
             y: dropY,
-            width: 120,
-            height: 120,
-            content: shape.src,
+            width: 140,
+            height: 140,
+            content: shape.src || shapeDef.svgDataUri(),
             color: '#7C3AED',
             opacity: 1,
             rotation: 0,
@@ -309,7 +318,7 @@ export const ImageEditorApp = () => {
         }
     };
     // Export Canvas to PNG
-    const handleExport = () => {
+    const handleExport = async () => {
         const canvas = document.createElement('canvas');
         canvas.width = 640;
         canvas.height = 440;
@@ -320,13 +329,62 @@ export const ImageEditorApp = () => {
         ctx.fillStyle = canvasBgColor;
         ctx.fillRect(0, 0, canvas.width, canvas.height);
         // Draw layers in order from bottom to top
-        layers.forEach((layer) => {
+        for (const layer of layers) {
+            ctx.save();
+            const x = layer.x;
+            const y = layer.y;
+            const w = layer.width || 120;
+            const h = layer.height || 120;
+            const rot = ((layer.rotation || 0) * Math.PI) / 180;
+            const op = layer.opacity ?? 1;
+            ctx.globalAlpha = op;
+            ctx.translate(x + w / 2, y + h / 2);
+            if (rot !== 0)
+                ctx.rotate(rot);
+            ctx.translate(-w / 2, -h / 2);
             if (layer.type === 'text' && layer.content) {
                 ctx.fillStyle = layer.color || '#ffffff';
                 ctx.font = `bold ${layer.fontSize || 32}px ${layer.fontFamily || 'Inter'}`;
-                ctx.fillText(layer.content, layer.x, layer.y + (layer.fontSize || 32));
+                ctx.fillText(layer.content, 0, (layer.fontSize || 32));
             }
-        });
+            else if (layer.type === 'shape') {
+                const shapeDef = getShapeDefinition(layer.shapeType || layer.name, layer.name);
+                const svgContent = shapeDef.id === 'circle'
+                    ? `<circle cx="50" cy="50" r="46" fill="${layer.color || '#7C3AED'}"/>`
+                    : shapeDef.id === 'oval'
+                        ? `<ellipse cx="50" cy="50" rx="46" ry="30" fill="${layer.color || '#7C3AED'}"/>`
+                        : shapeDef.id === 'rounded-rectangle'
+                            ? `<rect x="4" y="4" width="92" height="92" rx="20" ry="20" fill="${layer.color || '#7C3AED'}"/>`
+                            : shapeDef.id === 'rectangle'
+                                ? `<rect x="4" y="4" width="92" height="92" rx="4" fill="${layer.color || '#7C3AED'}"/>`
+                                : shapeDef.pathD
+                                    ? `<path d="${shapeDef.pathD}" fill="${layer.color || '#7C3AED'}"/>`
+                                    : `<rect x="4" y="4" width="92" height="92" rx="4" fill="${layer.color || '#7C3AED'}"/>`;
+                const svgData = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${shapeDef.viewBox}" preserveAspectRatio="none" width="${w}" height="${h}">${svgContent}</svg>`)}`;
+                await new Promise((resolve) => {
+                    const img = new Image();
+                    img.onload = () => {
+                        ctx.drawImage(img, 0, 0, w, h);
+                        resolve(null);
+                    };
+                    img.onerror = () => resolve(null);
+                    img.src = svgData;
+                });
+            }
+            else if (layer.type === 'image' && layer.content) {
+                await new Promise((resolve) => {
+                    const img = new Image();
+                    img.crossOrigin = 'anonymous';
+                    img.onload = () => {
+                        ctx.drawImage(img, 0, 0, w, h);
+                        resolve(null);
+                    };
+                    img.onerror = () => resolve(null);
+                    img.src = layer.content;
+                });
+            }
+            ctx.restore();
+        }
         const link = document.createElement('a');
         link.download = 'edited-design.png';
         link.href = canvas.toDataURL('image/png');
@@ -468,16 +526,49 @@ export const ImageEditorApp = () => {
                                             alignItems: 'center',
                                             justifyContent: 'center',
                                             gap: 6,
-                                        }, children: [_jsx(Plus, { size: 16 }), " Add / Drag Text Box"] })] })), activeTab === 'shapes' && (_jsxs("div", { children: [_jsx("div", { style: { fontSize: 12, fontWeight: 700, color: '#94A3B8', marginBottom: 10 }, children: "Vector Shapes" }), _jsx("div", { style: { display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 8 }, children: assetsShapes.map((shape, i) => (_jsx("div", { draggable: true, onDragStart: (e) => handleDragStartFromSidebar(e, 'shape', shape), onClick: () => handleAddShape(shape), style: {
-                                                padding: 12,
-                                                background: 'rgba(255,255,255,0.03)',
-                                                border: '1px solid rgba(255,255,255,0.08)',
-                                                borderRadius: 8,
-                                                cursor: 'grab',
-                                                textAlign: 'center',
-                                                fontSize: 12,
-                                                color: '#CBD5E1',
-                                            }, children: shape.name }, shape.id || i))) })] })), activeTab === 'ai' && (_jsxs("div", { children: [_jsx("div", { style: { fontSize: 12, fontWeight: 700, color: '#94A3B8', marginBottom: 10 }, children: "AI Magic Suite" }), _jsx("p", { style: { fontSize: 11, color: '#64748B', marginBottom: 14 }, children: "Select an image layer on the canvas to apply one-click AI enhancements." }), _jsxs("button", { onClick: handleRemoveBackground, disabled: aiProcessing || !selectedLayer, style: {
+                                        }, children: [_jsx(Plus, { size: 16 }), " Add / Drag Text Box"] })] })), activeTab === 'shapes' && (_jsxs("div", { children: [_jsxs("div", { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }, children: [_jsx("span", { style: { fontSize: 12, fontWeight: 700, color: '#94A3B8' }, children: "Vector Shapes" }), _jsxs("span", { style: { fontSize: 10, color: '#64748B' }, children: [assetsShapes.length, " shapes"] })] }), _jsx("div", { style: { display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 8 }, children: assetsShapes.map((shape, i) => {
+                                            const shapeDef = getShapeDefinition(shape.shapeType || shape.name || shape.id, shape.name);
+                                            return (_jsxs("div", { draggable: true, onDragStart: (e) => handleDragStartFromSidebar(e, 'shape', shape), onClick: () => handleAddShape(shape), title: `Click or drag ${shape.name} onto canvas`, style: {
+                                                    padding: '12px 6px',
+                                                    background: 'rgba(255,255,255,0.03)',
+                                                    border: '1px solid rgba(255,255,255,0.08)',
+                                                    borderRadius: 8,
+                                                    cursor: 'grab',
+                                                    display: 'flex',
+                                                    flexDirection: 'column',
+                                                    alignItems: 'center',
+                                                    justifyContent: 'center',
+                                                    gap: 8,
+                                                    transition: 'all 0.15s ease',
+                                                }, onMouseEnter: (e) => {
+                                                    e.currentTarget.style.background = 'rgba(124, 58, 237, 0.15)';
+                                                    e.currentTarget.style.borderColor = '#7C3AED';
+                                                }, onMouseLeave: (e) => {
+                                                    e.currentTarget.style.background = 'rgba(255,255,255,0.03)';
+                                                    e.currentTarget.style.borderColor = 'rgba(255,255,255,0.08)';
+                                                }, children: [_jsx("div", { style: {
+                                                            width: 40,
+                                                            height: 40,
+                                                            display: 'flex',
+                                                            alignItems: 'center',
+                                                            justifyContent: 'center',
+                                                            pointerEvents: 'none',
+                                                        }, children: _jsx("svg", { viewBox: shapeDef.viewBox, style: {
+                                                                width: 32,
+                                                                height: 32,
+                                                                filter: 'drop-shadow(0 2px 4px rgba(0,0,0,0.3))',
+                                                            }, children: shapeDef.render('#A78BFA') }) }), _jsx("span", { style: {
+                                                            fontSize: 11,
+                                                            fontWeight: 500,
+                                                            color: '#CBD5E1',
+                                                            textAlign: 'center',
+                                                            whiteSpace: 'nowrap',
+                                                            overflow: 'hidden',
+                                                            textOverflow: 'ellipsis',
+                                                            maxWidth: '100%',
+                                                            padding: '0 2px',
+                                                        }, children: shape.name })] }, shape.id || i));
+                                        }) })] })), activeTab === 'ai' && (_jsxs("div", { children: [_jsx("div", { style: { fontSize: 12, fontWeight: 700, color: '#94A3B8', marginBottom: 10 }, children: "AI Magic Suite" }), _jsx("p", { style: { fontSize: 11, color: '#64748B', marginBottom: 14 }, children: "Select an image layer on the canvas to apply one-click AI enhancements." }), _jsxs("button", { onClick: handleRemoveBackground, disabled: aiProcessing || !selectedLayer, style: {
                                             width: '100%',
                                             display: 'flex',
                                             alignItems: 'center',
@@ -611,10 +702,13 @@ export const ImageEditorApp = () => {
                                                 }, children: layer.content })) })), layer.type === 'shape' && (_jsx("div", { style: {
                                                 width: '100%',
                                                 height: '100%',
-                                                background: layer.color || '#7C3AED',
-                                                borderRadius: layer.name.toLowerCase().includes('circle') ? '50%' : 8,
                                                 opacity: layer.opacity ?? 1,
-                                            } }))] }, layer.id));
+                                                pointerEvents: 'none',
+                                                userSelect: 'none',
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                justifyContent: 'center',
+                                            }, children: renderShapeSvg(layer.shapeType || layer.name, layer.color || '#7C3AED', layer.name) }))] }, layer.id));
                             }) }) }), _jsxs("aside", { style: {
                             width: 260,
                             background: '#121226',
@@ -740,7 +834,106 @@ export const ImageEditorApp = () => {
                                                                 background: col,
                                                                 cursor: 'pointer',
                                                                 border: selectedLayer.color === col ? '2px solid #fff' : 'none',
-                                                            } }, col))) })] })] })), selectedLayer.type === 'image' && (_jsx("div", { children: _jsxs("div", { style: { marginBottom: 10 }, children: [_jsxs("div", { style: { display: 'flex', justifyContent: 'space-between', fontSize: 11, color: '#CBD5E1', marginBottom: 4 }, children: [_jsx("span", { children: "Opacity" }), _jsxs("span", { children: [Math.round((selectedLayer.opacity ?? 1) * 100), "%"] })] }), _jsx("input", { type: "range", min: 10, max: 100, value: Math.round((selectedLayer.opacity ?? 1) * 100), onChange: (e) => updateSelectedLayer({ opacity: Number(e.target.value) / 100 }), style: { width: '100%' } })] }) }))] }))] })] })] }));
+                                                            } }, col))) })] })] })), selectedLayer.type === 'shape' && (_jsxs("div", { children: [_jsxs("div", { style: {
+                                                    display: 'flex',
+                                                    alignItems: 'center',
+                                                    gap: 10,
+                                                    padding: '8px 10px',
+                                                    background: 'rgba(255,255,255,0.03)',
+                                                    borderRadius: 8,
+                                                    marginBottom: 14,
+                                                    border: '1px solid rgba(255,255,255,0.06)',
+                                                }, children: [_jsx("div", { style: {
+                                                            width: 28,
+                                                            height: 28,
+                                                            display: 'flex',
+                                                            alignItems: 'center',
+                                                            justifyContent: 'center',
+                                                            flexShrink: 0,
+                                                        }, children: renderShapeSvg(selectedLayer.shapeType || selectedLayer.name, selectedLayer.color || '#7C3AED', selectedLayer.name) }), _jsxs("div", { style: { minWidth: 0, flex: 1 }, children: [_jsx("div", { style: { fontSize: 12, fontWeight: 600, color: '#F1F5F9' }, children: selectedLayer.name }), _jsxs("div", { style: { fontSize: 10, color: '#64748B' }, children: [Math.round(selectedLayer.width || 140), " \u00D7 ", Math.round(selectedLayer.height || 140), " px"] })] })] }), _jsxs("div", { style: { marginBottom: 14 }, children: [_jsxs("div", { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }, children: [_jsx("label", { style: { fontSize: 11, color: '#64748B' }, children: "Fill Color" }), _jsxs("div", { style: { display: 'flex', alignItems: 'center', gap: 6 }, children: [_jsx("input", { type: "color", value: selectedLayer.color || '#7C3AED', onChange: (e) => updateSelectedLayer({ color: e.target.value }), style: {
+                                                                            width: 22,
+                                                                            height: 22,
+                                                                            padding: 0,
+                                                                            border: 'none',
+                                                                            borderRadius: 4,
+                                                                            cursor: 'pointer',
+                                                                            background: 'transparent',
+                                                                        } }), _jsx("span", { style: { fontSize: 10, fontFamily: 'monospace', color: '#94A3B8' }, children: selectedLayer.color || '#7C3AED' })] })] }), _jsx("div", { style: { display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 6 }, children: [
+                                                            '#7C3AED',
+                                                            '#10B981',
+                                                            '#3B82F6',
+                                                            '#EF4444',
+                                                            '#F59E0B',
+                                                            '#EC4899',
+                                                            '#06B6D4',
+                                                            '#8B5CF6',
+                                                            '#FFFFFF',
+                                                            '#64748B',
+                                                            '#1E293B',
+                                                            '#0F172A',
+                                                        ].map((col) => (_jsx("div", { onClick: () => updateSelectedLayer({ color: col }), title: col, style: {
+                                                                height: 24,
+                                                                borderRadius: 4,
+                                                                background: col,
+                                                                cursor: 'pointer',
+                                                                border: selectedLayer.color === col ? '2px solid #fff' : '1px solid rgba(255,255,255,0.1)',
+                                                                boxShadow: selectedLayer.color === col ? '0 0 6px rgba(255,255,255,0.4)' : 'none',
+                                                            } }, col))) })] }), _jsxs("div", { style: { marginBottom: 14 }, children: [_jsxs("div", { style: { display: 'flex', justifyContent: 'space-between', fontSize: 11, color: '#CBD5E1', marginBottom: 4 }, children: [_jsx("span", { children: "Opacity" }), _jsxs("span", { children: [Math.round((selectedLayer.opacity ?? 1) * 100), "%"] })] }), _jsx("input", { type: "range", min: 10, max: 100, value: Math.round((selectedLayer.opacity ?? 1) * 100), onChange: (e) => updateSelectedLayer({ opacity: Number(e.target.value) / 100 }), style: { width: '100%' } })] }), _jsxs("div", { children: [_jsx("label", { style: { fontSize: 11, color: '#64748B', display: 'block', marginBottom: 6 }, children: "Quick Actions" }), _jsxs("div", { style: { display: 'flex', gap: 6 }, children: [_jsx("button", { onClick: () => {
+                                                                    const size = Math.max(selectedLayer.width || 140, selectedLayer.height || 140);
+                                                                    updateSelectedLayer({ width: size, height: size });
+                                                                }, style: {
+                                                                    flex: 1,
+                                                                    padding: '6px 8px',
+                                                                    background: 'rgba(255,255,255,0.05)',
+                                                                    border: '1px solid rgba(255,255,255,0.08)',
+                                                                    borderRadius: 6,
+                                                                    color: '#CBD5E1',
+                                                                    fontSize: 11,
+                                                                    cursor: 'pointer',
+                                                                }, children: "Square (1:1)" }), _jsx("button", { onClick: () => updateSelectedLayer({ width: 140, height: 140, rotation: 0 }), style: {
+                                                                    flex: 1,
+                                                                    padding: '6px 8px',
+                                                                    background: 'rgba(255,255,255,0.05)',
+                                                                    border: '1px solid rgba(255,255,255,0.08)',
+                                                                    borderRadius: 6,
+                                                                    color: '#CBD5E1',
+                                                                    fontSize: 11,
+                                                                    cursor: 'pointer',
+                                                                }, children: "Reset Size" })] })] })] })), selectedLayer.type === 'image' && (_jsx("div", { children: _jsxs("div", { style: { marginBottom: 10 }, children: [_jsxs("div", { style: { display: 'flex', justifyContent: 'space-between', fontSize: 11, color: '#CBD5E1', marginBottom: 4 }, children: [_jsx("span", { children: "Opacity" }), _jsxs("span", { children: [Math.round((selectedLayer.opacity ?? 1) * 100), "%"] })] }), _jsx("input", { type: "range", min: 10, max: 100, value: Math.round((selectedLayer.opacity ?? 1) * 100), onChange: (e) => updateSelectedLayer({ opacity: Number(e.target.value) / 100 }), style: { width: '100%' } })] }) })), _jsxs("div", { style: { marginTop: 14, borderTop: '1px solid rgba(255,255,255,0.06)', paddingTop: 14 }, children: [_jsxs("div", { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }, children: [_jsx("label", { style: { fontSize: 11, color: '#64748B' }, children: "Rotation" }), _jsxs("div", { style: { display: 'flex', alignItems: 'center', gap: 4 }, children: [_jsx("input", { type: "number", min: -360, max: 360, value: selectedLayer.rotation || 0, onChange: (e) => updateSelectedLayer({ rotation: Number(e.target.value) }), style: {
+                                                                    width: 48,
+                                                                    padding: '2px 4px',
+                                                                    background: 'rgba(255,255,255,0.05)',
+                                                                    border: '1px solid rgba(255,255,255,0.1)',
+                                                                    borderRadius: 4,
+                                                                    color: '#F1F5F9',
+                                                                    fontSize: 11,
+                                                                    textAlign: 'right',
+                                                                    outline: 'none',
+                                                                } }), _jsx("span", { style: { fontSize: 11, color: '#94A3B8' }, children: "\u00B0" })] })] }), _jsx("input", { type: "range", min: 0, max: 360, value: selectedLayer.rotation || 0, onChange: (e) => updateSelectedLayer({ rotation: Number(e.target.value) }), style: { width: '100%', marginBottom: 8 } }), _jsxs("div", { style: { display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 4 }, children: [_jsx("button", { onClick: () => updateSelectedLayer({ rotation: ((selectedLayer.rotation || 0) - 90 + 360) % 360 }), style: {
+                                                            padding: '4px 6px',
+                                                            background: 'rgba(255,255,255,0.04)',
+                                                            border: '1px solid rgba(255,255,255,0.08)',
+                                                            borderRadius: 4,
+                                                            color: '#CBD5E1',
+                                                            fontSize: 10,
+                                                            cursor: 'pointer',
+                                                        }, title: "Rotate -90\u00B0", children: "\u21BA -90\u00B0" }), _jsx("button", { onClick: () => updateSelectedLayer({ rotation: ((selectedLayer.rotation || 0) + 90) % 360 }), style: {
+                                                            padding: '4px 6px',
+                                                            background: 'rgba(255,255,255,0.04)',
+                                                            border: '1px solid rgba(255,255,255,0.08)',
+                                                            borderRadius: 4,
+                                                            color: '#CBD5E1',
+                                                            fontSize: 10,
+                                                            cursor: 'pointer',
+                                                        }, title: "Rotate +90\u00B0", children: "\u21BB +90\u00B0" }), _jsx("button", { onClick: () => updateSelectedLayer({ rotation: 0 }), style: {
+                                                            padding: '4px 6px',
+                                                            background: 'rgba(255,255,255,0.04)',
+                                                            border: '1px solid rgba(255,255,255,0.08)',
+                                                            borderRadius: 4,
+                                                            color: '#CBD5E1',
+                                                            fontSize: 10,
+                                                            cursor: 'pointer',
+                                                        }, title: "Reset Rotation to 0\u00B0", children: "0\u00B0 Reset" })] })] })] }))] })] })] }));
 };
 export default ImageEditorApp;
 //# sourceMappingURL=ImageEditorApp.js.map
