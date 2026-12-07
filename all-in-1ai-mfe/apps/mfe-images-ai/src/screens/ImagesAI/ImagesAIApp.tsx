@@ -15,8 +15,11 @@ import {
   Zap,
   Wand2,
   Filter,
+  Paintbrush2,
+  Video,
 } from 'lucide-react';
 import { apiClient } from '@ai/shared-api';
+import { sendAssetToStudio } from '@ai/shared-editor-core';
 import type { ImageItem } from '@ai/shared-types';
 
 type Tab = 'create' | 'inspiration' | 'gallery';
@@ -792,6 +795,40 @@ export const ImagesAIApp: React.FC<{ initialTab?: string }> = ({ initialTab = 'c
                         <span style={{ fontSize: 10, color: '#64748B' }}>{img.style} · {img.createdAt}</span>
                         <div style={{ display: 'flex', gap: 6 }}>
                           <button
+                            title="Open in Image Editor"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              sendAssetToStudio({
+                                type: 'image',
+                                src: img.url,
+                                name: img.prompt.slice(0, 28),
+                                prompt: img.prompt,
+                                sourceStudio: 'images',
+                                targetStudio: 'editor',
+                              });
+                            }}
+                            style={{ background: 'none', border: 'none', color: '#10B981', cursor: 'pointer' }}
+                          >
+                            <Paintbrush2 size={14} />
+                          </button>
+                          <button
+                            title="Use in Video Creator"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              sendAssetToStudio({
+                                type: 'image',
+                                src: img.url,
+                                name: img.prompt.slice(0, 28),
+                                prompt: img.prompt,
+                                sourceStudio: 'images',
+                                targetStudio: 'video',
+                              });
+                            }}
+                            style={{ background: 'none', border: 'none', color: '#EC4899', cursor: 'pointer' }}
+                          >
+                            <Video size={14} />
+                          </button>
+                          <button
                             onClick={(e) => {
                               e.stopPropagation();
                               handleDownload(img.url, `gallery-${img.id}`);
@@ -856,7 +893,7 @@ export const ImagesAIApp: React.FC<{ initialTab?: string }> = ({ initialTab = 'c
               <p style={{ fontSize: 13, color: '#E2E8F0', lineHeight: 1.5, margin: '0 0 16px' }}>
                 {'prompt' in selectedImage ? selectedImage.prompt : selectedImage.name}
               </p>
-              <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
+              <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
                 <button
                   onClick={() => setSelectedImage(null)}
                   style={{
@@ -870,6 +907,66 @@ export const ImagesAIApp: React.FC<{ initialTab?: string }> = ({ initialTab = 'c
                   }}
                 >
                   Close
+                </button>
+                <button
+                  onClick={() => {
+                    const url = 'url' in selectedImage ? selectedImage.url : selectedImage.src;
+                    const label = 'prompt' in selectedImage ? selectedImage.prompt : selectedImage.name;
+                    setSelectedImage(null);
+                    sendAssetToStudio({
+                      type: 'image',
+                      src: url,
+                      name: (label || 'AI Artwork').slice(0, 28),
+                      prompt: label,
+                      sourceStudio: 'images',
+                      targetStudio: 'editor',
+                    });
+                  }}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    padding: '8px 14px',
+                    background: 'rgba(16,185,129,0.15)',
+                    border: '1px solid rgba(16,185,129,0.35)',
+                    borderRadius: 8,
+                    color: '#34D399',
+                    fontSize: 13,
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <Paintbrush2 size={14} /> Open in Editor
+                </button>
+                <button
+                  onClick={() => {
+                    const url = 'url' in selectedImage ? selectedImage.url : selectedImage.src;
+                    const label = 'prompt' in selectedImage ? selectedImage.prompt : selectedImage.name;
+                    setSelectedImage(null);
+                    sendAssetToStudio({
+                      type: 'image',
+                      src: url,
+                      name: (label || 'AI Artwork').slice(0, 28),
+                      prompt: label,
+                      sourceStudio: 'images',
+                      targetStudio: 'video',
+                    });
+                  }}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    padding: '8px 14px',
+                    background: 'rgba(236,72,153,0.15)',
+                    border: '1px solid rgba(236,72,153,0.35)',
+                    borderRadius: 8,
+                    color: '#F472B6',
+                    fontSize: 13,
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <Video size={14} /> Use in Video
                 </button>
                 <button
                   onClick={() => {

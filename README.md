@@ -16,6 +16,7 @@ graph TB
             MFE3["Image Editor<br/>(Port 3013)"]
             MFE4["Card Design<br/>(Port 3014)"]
             MFE5["Web Builder<br/>(Port 3015)"]
+            MFE6["Diagram Designer<br/>(Port 3016)"]
         end
         SharedPackages["Shared Packages (@ai/*)<br/>shared-auth, shared-api, shared-ui, shared-types, shared-i18n, shared-editor-core"]
     end
@@ -34,6 +35,7 @@ graph TB
     Shell -.->|Loads Remotes| MFE3
     Shell -.->|Loads Remotes| MFE4
     Shell -.->|Loads Remotes| MFE5
+    Shell -.->|Loads Remotes| MFE6
     MFEs --- SharedPackages
     Shell --- SharedPackages
 
@@ -59,7 +61,8 @@ all-in-1ai/
 │   │   ├── mfe-images-ai/         # Text-to-Image Studio (Port 3012)
 │   │   ├── mfe-image-editor/      # Layer Canvas Editor (Port 3013)
 │   │   ├── mfe-card-design/       # Business Card Designer (Port 3014)
-│   │   └── mfe-web-builder/       # Visual Web Page Builder (Port 3015)
+│   │   ├── mfe-web-builder/       # Visual Web Page Builder (Port 3015)
+│   │   └── mfe-diagram-designer/  # Architecture & UML Diagram Designer (Port 3016)
 │   ├── packages/
 │   │   ├── shared-api/            # Axios instance, interceptors, API helpers
 │   │   ├── shared-auth/           # JWT token management, user state
@@ -94,6 +97,7 @@ all-in-1ai/
 | **Image Editor** | `apps/mfe-image-editor` | `3013` | `mfe_image_editor` |
 | **Card Design** | `apps/mfe-card-design` | `3014` | `mfe_card_design` |
 | **Web Builder** | `apps/mfe-web-builder` | `3015` | `mfe_web_builder` |
+| **Diagram Designer** | `apps/mfe-diagram-designer` | `3016` | `mfe_diagram_designer` |
 
 ### Backend Services
 | Service | Directory | Port | Protocol / Runtime |

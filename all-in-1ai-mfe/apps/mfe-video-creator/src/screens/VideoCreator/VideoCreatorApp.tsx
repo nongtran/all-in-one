@@ -22,7 +22,7 @@ import {
   Move,
 } from 'lucide-react';
 import { apiClient } from '@ai/shared-api';
-import { TransformableElement } from '@ai/shared-editor-core';
+import { TransformableElement, consumePendingHandoff, HANDOFF_EVENT_NAME, HandoffPayload } from '@ai/shared-editor-core';
 import type { BackgroundItem, AvatarItem, TemplateItem } from '@ai/shared-types';
 
 interface Scene {
@@ -116,6 +116,47 @@ export const VideoCreatorApp: React.FC = () => {
 
   useEffect(() => {
     fetchInitialData();
+
+    const applyIncoming = (payload: HandoffPayload | null) => {
+      if (!payload || payload.targetStudio !== 'video') return;
+      if (payload.type === 'copilot' && Array.isArray(payload.data?.result?.scenes) && payload.data.result.scenes.length > 0) {
+        setScenes(payload.data.result.scenes);
+        setActiveSceneIndex(0);
+        return;
+      }
+      if (!payload.src) return;
+      const incomingSrc = payload.src;
+      setScenes((prev) => {
+        const nextScene: Scene = {
+          id: `scene-${Date.now()}`,
+          name: payload.name || 'Imported Scene',
+          duration: 5,
+          script: payload.prompt || 'Imported visual from All-in-1 AI Studio.',
+          voice: 'vi-VN-HoaiMyNeural',
+          backgroundUrl: incomingSrc,
+          avatarUrl: prev[0]?.avatarUrl || 'https://api.dicebear.com/7.x/avataaars/svg?seed=avatar1',
+          avatarX: 470,
+          avatarY: 160,
+          captionText: payload.name || 'Imported AI Visual',
+          captionX: 160,
+          captionY: 24,
+          captionColor: '#FACC15',
+        };
+        setActiveSceneIndex(prev.length);
+        return [...prev, nextScene];
+      });
+    };
+
+    applyIncoming(consumePendingHandoff('video'));
+
+    const onHandoff = (e: Event) => {
+      const detail = (e as CustomEvent<HandoffPayload>).detail;
+      if (detail?.targetStudio === 'video') {
+        applyIncoming(consumePendingHandoff('video') || detail);
+      }
+    };
+    window.addEventListener(HANDOFF_EVENT_NAME, onHandoff);
+    return () => window.removeEventListener(HANDOFF_EVENT_NAME, onHandoff);
   }, []);
 
   const fetchInitialData = async () => {

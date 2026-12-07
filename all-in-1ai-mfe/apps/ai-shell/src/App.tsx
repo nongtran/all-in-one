@@ -1,6 +1,6 @@
 import React, { Suspense, lazy } from 'react';
 import { HashRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { OverlayLoading } from '@ai/shared-ui';
+import { OverlayLoading, ErrorBoundary } from '@ai/shared-ui';
 import { isAuthenticated } from '@ai/shared-auth';
 import { ShellLayout } from './components/layout/ShellLayout';
 import Dashboard from './screens/Dashboard';
@@ -27,7 +27,9 @@ const WebBuilderScreen = mfeLazy(() => import('mfe_web_builder/WebBuilder'), 'We
 const DiagramDesignerScreen = mfeLazy(() => import('mfe_diagram_designer/DiagramDesigner'), 'Diagram Designer');
 
 const Shell = ({ children }: { children: React.ReactNode }) => (
-  <ShellLayout>{children}</ShellLayout>
+  <ShellLayout>
+    <ErrorBoundary>{children}</ErrorBoundary>
+  </ShellLayout>
 );
 
 const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {

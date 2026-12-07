@@ -1,10 +1,40 @@
 import express from 'express';
 import cors from 'cors';
 import morgan from 'morgan';
+import multer from 'multer';
+import path from 'path';
+import fs from 'fs';
 import { v4 as uuidv4 } from 'uuid';
 
 const app = express();
 const PORT = process.env.PORT || 4001;
+const UPLOAD_DIR = process.env.UPLOAD_DIR || '/tmp/ai_platform_uploads';
+fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+
+const storage = multer.diskStorage({
+  destination: (_req, _file, cb) => cb(null, UPLOAD_DIR),
+  filename: (_req, file, cb) => {
+    const ext = path.extname(file.originalname) || '.bin';
+    cb(null, `${uuidv4()}${ext}`);
+  },
+});
+
+const upload = multer({
+  storage,
+  limits: { fileSize: 20 * 1024 * 1024 }, // 20 MB limit
+});
+
+interface UploadedAsset {
+  id: string;
+  name: string;
+  src: string;
+  filename: string;
+  mimeType: string;
+  size: number;
+  createdAt: string;
+}
+
+const uploadedAssets: UploadedAsset[] = [];
 
 app.use(cors());
 app.use(morgan('dev'));
@@ -54,9 +84,12 @@ app.get('/health', (_, res) => res.json({ status: 'ok', service: 'asset-service'
 
 app.get('/api/assets/images', (req, res) => {
   const { page = 1, limit = 20, search } = req.query;
+  const pageNum = Math.max(1, Number(page) || 1);
+  const limitNum = Math.max(1, Math.min(100, Number(limit) || 20));
   let data = mockImages;
   if (search) data = data.filter(i => i.name.toLowerCase().includes(String(search).toLowerCase()));
-  res.json({ success: true, data: data.slice(0, Number(limit)), total: data.length, page: Number(page) });
+  const start = (pageNum - 1) * limitNum;
+  res.json({ success: true, data: data.slice(start, start + limitNum), total: data.length, page: pageNum });
 });
 
 app.get('/api/assets/backgrounds', (_, res) =>
@@ -68,12 +101,61 @@ app.get('/api/assets/shapes', (_, res) =>
 app.get('/api/assets/avatars', (_, res) =>
   res.json({ success: true, data: mockAvatars, total: mockAvatars.length }));
 
-app.post('/api/assets/upload', (req, res) => {
-  const asset = { id: uuidv4(), name: req.body?.name || 'uploaded-file', src: '/uploads/placeholder.jpg', createdAt: new Date().toISOString() };
-  res.json({ success: true, data: asset });
+app.get('/api/assets/uploads/:filename', (req, res) => {
+  const safeName = path.basename(req.params.filename);
+  const fullPath = path.join(UPLOAD_DIR, safeName);
+  if (!fs.existsSync(fullPath)) {
+    return res.status(404).json({ success: false, message: 'Uploaded file not found' });
+  }
+  return res.sendFile(fullPath);
 });
 
-app.delete('/api/assets/:id', (req, res) =>
-  res.json({ success: true, message: `Asset ${req.params.id} deleted` }));
+app.get('/api/assets/uploads', (_req, res) => {
+  res.json({ success: true, data: uploadedAssets, total: uploadedAssets.length });
+});
+
+app.post('/api/assets/upload', upload.single('file'), (req, res) => {
+  if (req.file) {
+    const asset: UploadedAsset = {
+      id: uuidv4(),
+      name: req.body?.name || req.file.originalname,
+      src: `/api/assets/uploads/${req.file.filename}`,
+      filename: req.file.filename,
+      mimeType: req.file.mimetype,
+      size: req.file.size,
+      createdAt: new Date().toISOString(),
+    };
+    uploadedAssets.unshift(asset);
+    return res.status(201).json({ success: true, data: asset });
+  }
+
+  // Fallback for JSON-only metadata uploads
+  const asset: UploadedAsset = {
+    id: uuidv4(),
+    name: req.body?.name || 'uploaded-asset',
+    src: req.body?.src || '/uploads/placeholder.jpg',
+    filename: '',
+    mimeType: req.body?.mimeType || 'application/octet-stream',
+    size: Number(req.body?.size) || 0,
+    createdAt: new Date().toISOString(),
+  };
+  uploadedAssets.unshift(asset);
+  return res.status(201).json({ success: true, data: asset });
+});
+
+app.delete('/api/assets/:id', (req, res) => {
+  const idx = uploadedAssets.findIndex((a) => a.id === req.params.id);
+  if (idx === -1) {
+    return res.status(404).json({ success: false, message: `Asset ${req.params.id} not found` });
+  }
+  const [removed] = uploadedAssets.splice(idx, 1);
+  if (removed.filename) {
+    const fullPath = path.join(UPLOAD_DIR, path.basename(removed.filename));
+    if (fs.existsSync(fullPath)) {
+      fs.unlinkSync(fullPath);
+    }
+  }
+  return res.json({ success: true, message: `Asset ${req.params.id} deleted` });
+});
 
 app.listen(PORT, () => console.log(`\x1b[32m[asset-service]\x1b[0m listening on :${PORT}`));

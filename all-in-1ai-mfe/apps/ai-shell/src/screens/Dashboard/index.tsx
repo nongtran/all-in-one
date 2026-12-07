@@ -1,13 +1,14 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Video, Sparkles, Paintbrush2, CreditCard, Globe, ArrowRight } from 'lucide-react';
+import { Video, Sparkles, Paintbrush2, CreditCard, Globe, Network, ArrowRight } from 'lucide-react';
 
 const apps = [
-  { icon: Video,        label: 'AI Video Creator', desc: 'Create engaging AI-powered videos with scenes, avatars, TTS, and templates.',  path: '/studio/video',       color: '#EC4899', bg: 'rgba(236,72,153,0.08)' },
+  { icon: Network,      label: 'Diagram Designer',  desc: 'Design cloud architectures, UML, mindmaps, and export to PNG, JSON, or Mermaid.', path: '/studio/diagrams',    color: '#8B5CF6', bg: 'rgba(139,92,246,0.08)' },
+  { icon: Video,        label: 'AI Video Creator',  desc: 'Create engaging AI-powered videos with scenes, avatars, TTS, and templates.',  path: '/studio/video',       color: '#EC4899', bg: 'rgba(236,72,153,0.08)' },
   { icon: Sparkles,     label: 'Images AI',         desc: 'Generate, edit and explore AI-created images. Fuel your creative inspiration.',   path: '/studio/images',      color: '#06B6D4', bg: 'rgba(6,182,212,0.08)'  },
   { icon: Paintbrush2,  label: 'Image Editor',      desc: 'Professional canvas-based editor with layers, move, resize and export tools.',  path: '/studio/editor',      color: '#10B981', bg: 'rgba(16,185,129,0.08)' },
   { icon: CreditCard,   label: 'Card Design',       desc: 'Design stunning business cards and marketing materials with rich templates.',    path: '/studio/cards',       color: '#F59E0B', bg: 'rgba(245,158,11,0.08)' },
-  { icon: Globe,        label: 'Web Builder',        desc: 'Build websites visually with a drag-and-drop flow editor and pre-built blocks.', path: '/studio/web-builder', color: '#EF4444', bg: 'rgba(239,68,68,0.08)'  },
+  { icon: Globe,        label: 'Web Builder',       desc: 'Build websites visually with a drag-and-drop flow editor and pre-built blocks.', path: '/studio/web-builder', color: '#EF4444', bg: 'rgba(239,68,68,0.08)'  },
 ];
 
 const Dashboard: React.FC = () => {

@@ -29,9 +29,19 @@ import {
   AlertCircle,
   RefreshCw,
   Sun,
+  Undo2,
+  Redo2,
+  Video,
 } from 'lucide-react';
 import { apiClient } from '@ai/shared-api';
-import { TransformableElement } from '@ai/shared-editor-core';
+import {
+  TransformableElement,
+  useCanvasHistory,
+  sendAssetToStudio,
+  consumePendingHandoff,
+  HANDOFF_EVENT_NAME,
+  HandoffPayload,
+} from '@ai/shared-editor-core';
 import type { ImageItem, BackgroundItem, ShapeItem } from '@ai/shared-types';
 import { DEFAULT_SHAPES, renderShapeSvg, getShapeDefinition } from './shapesData';
 
@@ -115,8 +125,49 @@ export const ImageEditorApp: React.FC = () => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const textEditInputRef = useRef<HTMLInputElement | null>(null);
 
+  const { pushSnapshot, undo, redo, canUndo, canRedo } = useCanvasHistory<CanvasLayer[]>(
+    layers,
+    (restored) => setLayers(restored)
+  );
+
+  const commitLayers = (updater: CanvasLayer[] | ((prev: CanvasLayer[]) => CanvasLayer[])) => {
+    pushSnapshot(layers);
+    setLayers(updater);
+  };
+
   useEffect(() => {
     fetchEditorAssets();
+
+    const applyIncoming = (payload: HandoffPayload | null) => {
+      if (!payload || payload.targetStudio !== 'editor' || !payload.src) return;
+      const incomingLayer: CanvasLayer = {
+        id: `handoff-${Date.now()}`,
+        type: 'image',
+        name: payload.name || 'Imported AI Image',
+        x: 70,
+        y: 50,
+        width: 480,
+        height: 320,
+        content: payload.src,
+        opacity: 1,
+        rotation: 0,
+      };
+      setLayers((prev) => [...prev, incomingLayer]);
+      setSelectedLayerId(incomingLayer.id);
+      setAiSuccessMessage(`Imported "${incomingLayer.name}" from ${payload.sourceStudio}!`);
+      setTimeout(() => setAiSuccessMessage(null), 3500);
+    };
+
+    applyIncoming(consumePendingHandoff('editor'));
+
+    const onHandoff = (e: Event) => {
+      const detail = (e as CustomEvent<HandoffPayload>).detail;
+      if (detail?.targetStudio === 'editor') {
+        applyIncoming(consumePendingHandoff('editor') || detail);
+      }
+    };
+    window.addEventListener(HANDOFF_EVENT_NAME, onHandoff);
+    return () => window.removeEventListener(HANDOFF_EVENT_NAME, onHandoff);
   }, []);
 
   useEffect(() => {
@@ -179,7 +230,7 @@ export const ImageEditorApp: React.FC = () => {
       opacity: 1,
       rotation: 0,
     };
-    setLayers((prev) => [...prev, newLayer]);
+    commitLayers((prev) => [...prev, newLayer]);
     setSelectedLayerId(newLayer.id);
   };
 
@@ -197,7 +248,7 @@ export const ImageEditorApp: React.FC = () => {
       opacity: 1,
       rotation: 0,
     };
-    setLayers((prev) => [...prev, newLayer]);
+    commitLayers((prev) => [...prev, newLayer]);
     setSelectedLayerId(newLayer.id);
     setEditingTextId(newLayer.id);
   };
@@ -238,7 +289,7 @@ export const ImageEditorApp: React.FC = () => {
       x: source.x + 20,
       y: source.y + 20,
     };
-    setLayers((prev) => [...prev, duplicated]);
+    commitLayers((prev) => [...prev, duplicated]);
     setSelectedLayerId(duplicated.id);
   };
 
@@ -623,9 +674,12 @@ export const ImageEditorApp: React.FC = () => {
     ctx.fillStyle = canvasBgColor;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
+    const activeFilter = `brightness(${brightness}%) contrast(${contrast}%) saturate(${saturation}%) blur(${blur}px)`;
+
     // Draw layers in order from bottom to top
     for (const layer of layers) {
       ctx.save();
+      ctx.filter = activeFilter;
       const x = layer.x;
       const y = layer.y;
       const w = layer.width || 120;
@@ -739,6 +793,37 @@ export const ImageEditorApp: React.FC = () => {
         {/* Quick Toolbar */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <button
+            onClick={undo}
+            disabled={!canUndo}
+            title="Undo (Ctrl+Z)"
+            style={{
+              padding: 6,
+              background: 'rgba(255,255,255,0.05)',
+              border: '1px solid rgba(255,255,255,0.08)',
+              borderRadius: 6,
+              color: canUndo ? '#E2E8F0' : '#475569',
+              cursor: canUndo ? 'pointer' : 'not-allowed',
+            }}
+          >
+            <Undo2 size={14} />
+          </button>
+          <button
+            onClick={redo}
+            disabled={!canRedo}
+            title="Redo (Ctrl+Shift+Z)"
+            style={{
+              padding: 6,
+              background: 'rgba(255,255,255,0.05)',
+              border: '1px solid rgba(255,255,255,0.08)',
+              borderRadius: 6,
+              color: canRedo ? '#E2E8F0' : '#475569',
+              cursor: canRedo ? 'pointer' : 'not-allowed',
+            }}
+          >
+            <Redo2 size={14} />
+          </button>
+          <div style={{ width: 1, height: 18, background: 'rgba(255,255,255,0.1)', margin: '0 4px' }} />
+          <button
             onClick={() => setZoomLevel((z) => Math.max(50, z - 10))}
             style={{
               padding: 6,
@@ -769,26 +854,58 @@ export const ImageEditorApp: React.FC = () => {
           </button>
         </div>
 
-        {/* Export CTA */}
-        <button
-          onClick={handleExport}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 6,
-            padding: '8px 18px',
-            background: 'linear-gradient(135deg, #10B981 0%, #059669 100%)',
-            border: 'none',
-            borderRadius: 8,
-            color: '#fff',
-            fontSize: 13,
-            fontWeight: 700,
-            cursor: 'pointer',
-            boxShadow: '0 4px 16px rgba(16,185,129,0.3)',
-          }}
-        >
-          <Download size={14} /> Export PNG
-        </button>
+        {/* Export & Send To CTAs */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <button
+            onClick={() => {
+              const imgLayer = layers.find((l) => l.type === 'image' && l.content);
+              if (imgLayer?.content) {
+                sendAssetToStudio({
+                  type: 'image',
+                  src: imgLayer.content,
+                  name: imgLayer.name || 'Edited Canvas',
+                  sourceStudio: 'editor',
+                  targetStudio: 'video',
+                });
+              }
+            }}
+            title="Send image to AI Video Creator"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '8px 14px',
+              background: 'rgba(236,72,153,0.15)',
+              border: '1px solid rgba(236,72,153,0.35)',
+              borderRadius: 8,
+              color: '#F472B6',
+              fontSize: 12,
+              fontWeight: 700,
+              cursor: 'pointer',
+            }}
+          >
+            <Video size={14} /> Send to Video
+          </button>
+          <button
+            onClick={handleExport}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '8px 18px',
+              background: 'linear-gradient(135deg, #10B981 0%, #059669 100%)',
+              border: 'none',
+              borderRadius: 8,
+              color: '#fff',
+              fontSize: 13,
+              fontWeight: 700,
+              cursor: 'pointer',
+              boxShadow: '0 4px 16px rgba(16,185,129,0.3)',
+            }}
+          >
+            <Download size={14} /> Export PNG
+          </button>
+        </div>
       </header>
 
       <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>

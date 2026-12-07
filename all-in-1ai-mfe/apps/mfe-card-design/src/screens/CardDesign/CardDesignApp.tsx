@@ -16,8 +16,16 @@ import {
   Edit3,
 } from 'lucide-react';
 import { apiClient } from '@ai/shared-api';
-import { TransformableElement } from '@ai/shared-editor-core';
+import {
+  TransformableElement,
+  exportElementAsImage,
+  consumePendingHandoff,
+  HANDOFF_EVENT_NAME,
+  HandoffPayload,
+  getBrandKit,
+} from '@ai/shared-editor-core';
 import type { TemplateItem } from '@ai/shared-types';
+import { QRCodeSVG } from 'qrcode.react';
 
 interface CardElement {
   id: string;
@@ -87,7 +95,41 @@ export const CardDesignApp: React.FC = () => {
 
   useEffect(() => {
     fetchCardTemplates();
+
+    const applyCopilotCard = (payload: HandoffPayload | null) => {
+      if (!payload || payload.targetStudio !== 'cards' || payload.type !== 'copilot') return;
+      const result = payload.data?.result;
+      if (result && typeof result === 'object') {
+        setCard((prev) => ({ ...prev, ...result }));
+      }
+    };
+
+    applyCopilotCard(consumePendingHandoff('cards'));
+
+    const onHandoff = (e: Event) => {
+      const detail = (e as CustomEvent<HandoffPayload>).detail;
+      if (detail?.targetStudio === 'cards') {
+        applyCopilotCard(consumePendingHandoff('cards') || detail);
+      }
+    };
+    window.addEventListener(HANDOFF_EVENT_NAME, onHandoff);
+    return () => window.removeEventListener(HANDOFF_EVENT_NAME, onHandoff);
   }, []);
+
+  const handleApplyBrandKit = () => {
+    const kit = getBrandKit();
+    setCard((prev) => ({
+      ...prev,
+      companyName: kit.brandName,
+      tagline: kit.tagline,
+      accentColor: kit.accentColor,
+      themeGradient: kit.themeGradient,
+      website: kit.website,
+      email: kit.email,
+      phone: kit.phone,
+      location: kit.location,
+    }));
+  };
 
   const fetchCardTemplates = async () => {
     try {
@@ -132,38 +174,31 @@ export const CardDesignApp: React.FC = () => {
     }));
   };
 
-  const handleExportPNG = () => {
-    const canvas = document.createElement('canvas');
-    canvas.width = 1120;
-    canvas.height = 640;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
+  const vCardValue = [
+    'BEGIN:VCARD',
+    'VERSION:3.0',
+    `FN:${card.fullName}`,
+    `ORG:${card.companyName}`,
+    `TITLE:${card.jobTitle}`,
+    `TEL:${card.phone}`,
+    `EMAIL:${card.email}`,
+    `URL:${card.website}`,
+    `ADR:;;${card.location};;;;`,
+    'END:VCARD',
+  ].join('\n');
 
-    ctx.fillStyle = '#1E1B4B';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-    ctx.fillStyle = card.accentColor;
-    ctx.font = 'bold 44px Inter, sans-serif';
-    ctx.fillText(card.fullName, 80, 160);
-
-    ctx.fillStyle = card.textColor;
-    ctx.font = '500 24px Inter, sans-serif';
-    ctx.fillText(card.jobTitle, 80, 210);
-
-    ctx.fillStyle = card.accentColor;
-    ctx.font = 'bold 22px Inter, sans-serif';
-    ctx.fillText(card.companyName, 80, 300);
-
-    ctx.fillStyle = '#CBD5E1';
-    ctx.font = '20px Inter, sans-serif';
-    ctx.fillText(`✉ ${card.email}`, 80, 380);
-    ctx.fillText(`☎ ${card.phone}`, 80, 420);
-    ctx.fillText(`🌐 ${card.website}`, 80, 460);
-
-    const link = document.createElement('a');
-    link.download = `${card.fullName.toLowerCase().replace(/\s+/g, '-')}-card.png`;
-    link.href = canvas.toDataURL('image/png');
-    link.click();
+  const handleExportPNG = async () => {
+    if (!cardRef.current) return;
+    // Clear active selection & inline editor before capturing DOM snapshot
+    setSelectedElementId(null);
+    setEditingField(null);
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const safeName = `${card.fullName.toLowerCase().replace(/\s+/g, '-') || 'business'}-card-${activeSide}`;
+    try {
+      await exportElementAsImage(cardRef.current, safeName, 'png');
+    } catch (err) {
+      console.error('Failed to export business card PNG', err);
+    }
   };
 
   return (
@@ -212,6 +247,26 @@ export const CardDesignApp: React.FC = () => {
         </div>
 
         <div style={{ display: 'flex', gap: 10 }}>
+          <button
+            onClick={handleApplyBrandKit}
+            title="Apply centralized Brand Kit"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '6px 12px',
+              background: 'rgba(245,158,11,0.12)',
+              border: '1px solid rgba(245,158,11,0.3)',
+              borderRadius: 8,
+              color: '#FBBF24',
+              fontSize: 12,
+              fontWeight: 600,
+              cursor: 'pointer',
+            }}
+          >
+            <Palette size={13} /> Apply Brand Kit
+          </button>
+
           <button
             onClick={handleResetLayout}
             title="Reset layout positions"
@@ -685,8 +740,8 @@ export const CardDesignApp: React.FC = () => {
                   <div style={{ fontSize: 18, fontWeight: 800, color: card.textColor, letterSpacing: '0.1em' }}>
                     {card.companyName}
                   </div>
-                  <div style={{ padding: 12, background: '#FFFFFF', borderRadius: 8, boxShadow: '0 8px 20px rgba(0,0,0,0.4)' }}>
-                    <QrCode size={70} color="#0F172A" />
+                  <div style={{ padding: 10, background: '#FFFFFF', borderRadius: 8, boxShadow: '0 8px 20px rgba(0,0,0,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <QRCodeSVG value={vCardValue} size={96} fgColor="#0F172A" bgColor="#FFFFFF" level="M" />
                   </div>
                   <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.6)' }}>Scan to view contact details</div>
                 </div>

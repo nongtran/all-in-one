@@ -26,12 +26,15 @@ import { GroupNode } from './components/nodes/GroupNode';
 import { NoteNode } from './components/nodes/NoteNode';
 import { CustomEdge } from './components/edges/CustomEdge';
 
-import { Sidebar } from './components/Sidebar';
+import { MermaidSourceModal } from './components/MermaidSourceModal';
+import { mermaidEscape, buildMermaidSource } from './utils/mermaidExport';
 import { Toolbar } from './components/Toolbar';
+import { Sidebar } from './components/Sidebar';
 import { PropertiesPanel } from './components/PropertiesPanel';
 
 import { DIAGRAM_TEMPLATES, DiagramTemplate } from './data/templates';
 import { getLayoutedElements, LayoutDirection } from './utils/layoutEngine';
+import { consumePendingHandoff, HANDOFF_EVENT_NAME, HandoffPayload } from '@ai/shared-editor-core';
 
 const NODE_TYPES = {
   cloudService: CloudServiceNode,
@@ -96,6 +99,35 @@ const DiagramDesignerCanvas: React.FC = () => {
 
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const applyCopilot = (payload: HandoffPayload | null) => {
+      if (!payload || payload.targetStudio !== 'diagrams' || payload.type !== 'copilot') return;
+      const res = payload.data?.result;
+      if (!res?.nodes?.length) return;
+      const layouted = getLayoutedElements(res.nodes, res.edges || [], 'LR');
+      if (res.title) setDiagramTitle(res.title);
+      setNodes(layouted.nodes);
+      setEdges(layouted.edges);
+      toast.success(`AI Copilot generated "${res.title || 'Architecture Diagram'}"!`);
+      setTimeout(() => fitView({ padding: 0.2 }), 120);
+    };
+
+    applyCopilot(consumePendingHandoff('diagrams'));
+
+    const onHandoff = (e: Event) => {
+      const detail = (e as CustomEvent<HandoffPayload>).detail;
+      if (detail?.targetStudio === 'diagrams') {
+        applyCopilot(consumePendingHandoff('diagrams') || detail);
+      }
+    };
+    window.addEventListener(HANDOFF_EVENT_NAME, onHandoff);
+    return () => window.removeEventListener(HANDOFF_EVENT_NAME, onHandoff);
+  }, [setNodes, setEdges, fitView]);
+
+  // Mermaid modal state
+  const [mermaidOpen, setMermaidOpen] = useState(false);
+  const [mermaidChart, setMermaidChart] = useState<string>('');
 
   // Undo / Redo history stacks
   const [history, setHistory] = useState<Array<{ nodes: Node[]; edges: Edge[] }>>([]);
@@ -344,6 +376,34 @@ const DiagramDesignerCanvas: React.FC = () => {
     }
   }, [nodes, edges, pushHistory, setNodes, setEdges]);
 
+  // Copy diagram to Mermaid
+  const handleCopyMermaid = useCallback(() => {
+    const chart = buildMermaidSource({ nodes, edges, title: diagramTitle });
+    const escaped = mermaidEscape(chart);
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(escaped).then(() => {
+        toast.success('Diagram copied to clipboard as Mermaid source!');
+      }).catch(() => {
+        // Fallback
+        const ta = document.createElement('textarea');
+        ta.value = escaped;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+        toast.success('Diagram copied to clipboard!');
+      });
+    } else {
+      const ta = document.createElement('textarea');
+      ta.value = escaped;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+      toast.success('Diagram copied to clipboard!');
+    }
+  }, [nodes, edges, diagramTitle]);
+
   // Export to PNG
   const handleExportPng = useCallback(() => {
     const el = document.querySelector('.react-flow__viewport') as HTMLElement;
@@ -380,6 +440,13 @@ const DiagramDesignerCanvas: React.FC = () => {
     URL.revokeObjectURL(url);
     toast.success('Diagram exported to JSON!');
   }, [diagramTitle, nodes, edges]);
+
+  // Open Mermaid source modal
+  const handleOpenMermaidSource = useCallback(() => {
+    const chart = buildMermaidSource({ nodes, edges, title: diagramTitle });
+    setMermaidChart(chart);
+    setMermaidOpen(true);
+  }, [nodes, edges, diagramTitle]);
 
   // Import JSON
   const handleImportJson = useCallback(
@@ -429,7 +496,23 @@ const DiagramDesignerCanvas: React.FC = () => {
         onExportPng={handleExportPng}
         onExportJson={handleExportJson}
         onImportJson={handleImportJson}
+        onCopyMermaid={handleCopyMermaid}
+        onOpenMermaidSource={handleOpenMermaidSource}
       />
+
+      {/* Mermaid preview modal */}
+      {mermaidOpen && (
+        <MermaidSourceModal
+          open={mermaidOpen}
+          onClose={() => setMermaidOpen(false)}
+          chart={mermaidChart}
+          title={diagramTitle}
+          onCopy={() => {
+            handleCopyMermaid();
+            setMermaidOpen(false);
+          }}
+        />
+      )}
 
       {/* Main Workspace (Sidebar + Canvas + PropertiesPanel) */}
       <div style={{ display: 'flex', flex: 1, minHeight: 0, position: 'relative' }}>

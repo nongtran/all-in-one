@@ -21,20 +21,23 @@ const userTemplates: typeof MOCK_TEMPLATES = [];
 app.get('/health', (_, res) => res.json({ status:'ok', service:'template-service' }));
 
 app.get('/api/templates', (req, res) => {
-  const { type, category, page=1, limit=20 } = req.query;
+  const { type, category, page = 1, limit = 20 } = req.query;
+  const pageNum = Math.max(1, Number(page) || 1);
+  const limitNum = Math.max(1, Math.min(100, Number(limit) || 20));
   let data = [...MOCK_TEMPLATES, ...userTemplates];
   if (type) data = data.filter(t => t.type === type);
   if (category) data = data.filter(t => t.category === category);
-  res.json({ success:true, data: data.slice(0,Number(limit)), total:data.length, page:Number(page) });
+  const start = (pageNum - 1) * limitNum;
+  res.json({ success: true, data: data.slice(start, start + limitNum), total: data.length, page: pageNum });
 });
 
 app.get('/api/templates/recent', (_, res) =>
   res.json({ success:true, data: MOCK_TEMPLATES.slice(0,6) }));
 
 app.get('/api/templates/:id', (req, res) => {
-  const t = MOCK_TEMPLATES.find(t => t.id === req.params.id);
-  if (!t) return res.status(404).json({ success:false, message:'Template not found' });
-  return res.json({ success:true, data:t });
+  const t = [...MOCK_TEMPLATES, ...userTemplates].find(item => item.id === req.params.id);
+  if (!t) return res.status(404).json({ success: false, message: 'Template not found' });
+  return res.json({ success: true, data: t });
 });
 
 app.post('/api/templates', (req, res) => {
@@ -52,8 +55,74 @@ app.put('/api/templates/:id', (req, res) => {
 
 app.delete('/api/templates/:id', (req, res) => {
   const idx = userTemplates.findIndex(t => t.id === req.params.id);
-  if (idx > -1) userTemplates.splice(idx, 1);
-  res.json({ success:true, message:`Template ${req.params.id} deleted` });
+  if (idx === -1) return res.status(404).json({ success: false, message: 'Template not found' });
+  userTemplates.splice(idx, 1);
+  return res.json({ success: true, message: `Template ${req.params.id} deleted` });
+});
+
+// ── Projects CRUD (Cross-Studio Saved Workspaces) ────────────────────────────
+interface StudioProject {
+  id: string;
+  name: string;
+  studio: 'video' | 'images' | 'editor' | 'cards' | 'web-builder' | 'diagrams';
+  thumbnail?: string;
+  data: Record<string, any>;
+  createdAt: string;
+  updatedAt: string;
+}
+
+const projects: StudioProject[] = [];
+
+app.get('/api/projects', (req, res) => {
+  const { studio } = req.query;
+  const list = studio ? projects.filter((p) => p.studio === studio) : projects;
+  res.json({ success: true, data: list, total: list.length });
+});
+
+app.get('/api/projects/:id', (req, res) => {
+  const project = projects.find((p) => p.id === req.params.id);
+  if (!project) return res.status(404).json({ success: false, message: 'Project not found' });
+  return res.json({ success: true, data: project });
+});
+
+app.post('/api/projects', (req, res) => {
+  const { name, studio, thumbnail, data } = req.body || {};
+  if (!name || !studio) {
+    return res.status(400).json({ success: false, message: 'name and studio are required' });
+  }
+  const now = new Date().toISOString();
+  const project: StudioProject = {
+    id: uuidv4(),
+    name: String(name),
+    studio,
+    thumbnail,
+    data: data || {},
+    createdAt: now,
+    updatedAt: now,
+  };
+  projects.unshift(project);
+  return res.status(201).json({ success: true, data: project });
+});
+
+app.put('/api/projects/:id', (req, res) => {
+  const idx = projects.findIndex((p) => p.id === req.params.id);
+  if (idx === -1) return res.status(404).json({ success: false, message: 'Project not found' });
+  const { name, thumbnail, data } = req.body || {};
+  projects[idx] = {
+    ...projects[idx],
+    ...(name !== undefined ? { name: String(name) } : {}),
+    ...(thumbnail !== undefined ? { thumbnail } : {}),
+    ...(data !== undefined ? { data } : {}),
+    updatedAt: new Date().toISOString(),
+  };
+  return res.json({ success: true, data: projects[idx] });
+});
+
+app.delete('/api/projects/:id', (req, res) => {
+  const idx = projects.findIndex((p) => p.id === req.params.id);
+  if (idx === -1) return res.status(404).json({ success: false, message: 'Project not found' });
+  projects.splice(idx, 1);
+  return res.json({ success: true, message: `Project ${req.params.id} deleted` });
 });
 
 app.listen(PORT, () => console.log(`\x1b[33m[template-service]\x1b[0m listening on :${PORT}`));

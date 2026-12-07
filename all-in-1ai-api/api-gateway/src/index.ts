@@ -5,6 +5,7 @@ import morgan from 'morgan';
 import rateLimit from 'express-rate-limit';
 import { createProxyMiddleware } from 'http-proxy-middleware';
 import authRoutes from './routes/authRoutes';
+import { requireAuth } from './middleware/auth';
 
 const app = express();
 const PORT = process.env.PORT || 4000;
@@ -169,6 +170,90 @@ aiRouter.post('/replace-background', (req, res) => {
   });
 });
 
+aiRouter.post('/copilot', (req, res) => {
+  const { prompt = 'AI Platform', mode = 'diagram' } = req.body || {};
+  const topic = String(prompt).trim() || 'AI Platform';
+  const shortTitle = topic.slice(0, 48);
+  const lower = topic.toLowerCase();
+  const seed = Date.now() % 10000;
+
+  let result: any;
+  if (mode === 'diagram') {
+    const nodes: any[] = [
+      { id: 'n-client', type: 'infraNode', position: { x: 0, y: 120 }, data: { label: 'Web / Mobile Client', subtitle: 'React / Edge UI', color: '#06B6D4' } },
+      { id: 'n-gw', type: 'cloudService', position: { x: 260, y: 120 }, data: { label: 'API Gateway', provider: 'AWS', serviceType: 'Gateway', subtitle: 'Auth & Routing', color: '#7C3AED' } },
+      { id: 'n-core', type: 'cloudService', position: { x: 540, y: 40 }, data: { label: `${shortTitle.slice(0, 22)} Service`, provider: 'AWS', serviceType: 'Compute', subtitle: 'Core Logic', color: '#10B981' } },
+      { id: 'n-db', type: 'infraNode', position: { x: 840, y: 40 }, data: { label: 'PostgreSQL DB', subtitle: 'Primary Data Store', color: '#3B82F6' } },
+    ];
+    const edges: any[] = [
+      { id: 'e-1', source: 'n-client', target: 'n-gw', type: 'custom', animated: true, label: 'HTTPS' },
+      { id: 'e-2', source: 'n-gw', target: 'n-core', type: 'custom', animated: true, label: 'REST / gRPC' },
+      { id: 'e-3', source: 'n-core', target: 'n-db', type: 'custom', animated: true, label: 'SQL' },
+    ];
+    if (/(cache|redis|fast|scale|high)/.test(lower)) {
+      nodes.push({ id: 'n-cache', type: 'infraNode', position: { x: 840, y: 210 }, data: { label: 'Redis Cache', subtitle: 'Low-latency Cache', color: '#EF4444' } });
+      edges.push({ id: 'e-cache', source: 'n-core', target: 'n-cache', type: 'custom', animated: true, label: 'Cache' });
+    }
+    if (/(queue|kafka|event|async|worker|ecommerce|e-commerce|order)/.test(lower)) {
+      nodes.push({ id: 'n-queue', type: 'cloudService', position: { x: 540, y: 220 }, data: { label: 'Event Bus / Kafka', provider: 'AWS', serviceType: 'Queue', subtitle: 'Async Workers', color: '#F59E0B' } });
+      edges.push({ id: 'e-queue', source: 'n-core', target: 'n-queue', type: 'custom', animated: true, label: 'Events' });
+    }
+    if (/(ai|llm|ml|rag|agent)/.test(lower)) {
+      nodes.push({ id: 'n-ai', type: 'cloudService', position: { x: 540, y: 360 }, data: { label: 'AI Inference Engine', provider: 'GCP', serviceType: 'AI/ML', subtitle: 'LLM / Vector Search', color: '#EC4899' } });
+      edges.push({ id: 'e-ai', source: 'n-gw', target: 'n-ai', type: 'custom', animated: true, label: 'Inference' });
+    }
+    result = { title: `${shortTitle} Architecture`, nodes, edges };
+  } else if (mode === 'web') {
+    result = {
+      title: shortTitle,
+      blocks: [
+        { id: 'b-nav', type: 'navbar', title: shortTitle.slice(0, 24), buttonText: 'Get Started', bgColor: '#0F0F1E', textColor: '#FFFFFF', accentColor: '#7C3AED' },
+        { id: 'b-hero', type: 'hero', title: `Build Smarter with ${shortTitle}`, subtitle: `Tailored for ${topic}. Launch faster with intelligent automation.`, buttonText: 'Start Free Trial', bgColor: '#13132B', textColor: '#FFFFFF', accentColor: '#EC4899' },
+        { id: 'b-feat', type: 'features', title: 'Why Teams Choose Us', subtitle: 'Everything you need from idea to production.', bgColor: '#0A0A16', textColor: '#FFFFFF', accentColor: '#06B6D4', items: [
+          { title: 'AI-Native Speed', desc: `Purpose-built workflows for ${shortTitle}.` },
+          { title: 'Instant Collaboration', desc: 'Share live previews and iterate in real time.' },
+          { title: 'Enterprise Security', desc: '99.99% uptime SLA with end-to-end encryption.' },
+        ] },
+        { id: 'b-price', type: 'pricing', title: 'Simple Pricing', subtitle: 'Scale effortlessly as you grow.', bgColor: '#101024', textColor: '#FFFFFF', accentColor: '#7C3AED', items: [
+          { name: 'Starter', price: '$0', desc: 'Great for solo creators', popular: false },
+          { name: 'Pro', price: '$29/mo', desc: 'Unlimited projects & AI generation', popular: true },
+          { name: 'Enterprise', price: 'Custom', desc: 'Dedicated support & custom security', popular: false },
+        ] },
+        { id: 'b-cta', type: 'cta', title: `Ready to transform ${shortTitle}?`, subtitle: 'Join thousands of builders shipping faster today.', buttonText: 'Launch Now', bgColor: '#1A1A38', textColor: '#FFFFFF', accentColor: '#F59E0B' },
+        { id: 'b-foot', type: 'footer', title: `© 2026 ${shortTitle}. Built with All-in-1 AI.`, bgColor: '#090914', textColor: '#94A3B8', accentColor: '#7C3AED' },
+      ],
+    };
+  } else if (mode === 'video') {
+    const enc = encodeURIComponent(`${topic} futuristic cinematic 4k`);
+    result = {
+      title: shortTitle,
+      scenes: [
+        { id: `scene-ai-1-${seed}`, name: 'Hook', duration: 5, script: `Discover how ${topic} is transforming modern workflows.`, voice: 'en-US-JennyNeural', backgroundUrl: `https://image.pollinations.ai/prompt/${enc}?seed=${seed}&width=800&height=450&nologo=true`, avatarUrl: 'https://api.dicebear.com/7.x/avataaars/svg?seed=copilot1', avatarX: 470, avatarY: 160, captionText: shortTitle, captionX: 140, captionY: 24, captionColor: '#FACC15' },
+        { id: `scene-ai-2-${seed}`, name: 'Core Value', duration: 5, script: `Save hours every week with AI-powered automation.`, voice: 'en-US-JennyNeural', backgroundUrl: `https://image.pollinations.ai/prompt/${enc}?seed=${seed + 1}&width=800&height=450&nologo=true`, avatarUrl: 'https://api.dicebear.com/7.x/avataaars/svg?seed=copilot1', avatarX: 60, avatarY: 160, captionText: '10x Faster Creative Workflows', captionX: 140, captionY: 24, captionColor: '#38BDF8' },
+        { id: `scene-ai-3-${seed}`, name: 'Call to Action', duration: 4, script: `Try ${shortTitle} today and launch in minutes!`, voice: 'en-US-JennyNeural', backgroundUrl: `https://image.pollinations.ai/prompt/${enc}?seed=${seed + 2}&width=800&height=450&nologo=true`, avatarUrl: 'https://api.dicebear.com/7.x/avataaars/svg?seed=copilot1', avatarX: 270, avatarY: 150, captionText: 'Get Started Today!', captionX: 210, captionY: 24, captionColor: '#4ADE80' },
+      ],
+    };
+  } else {
+    result = {
+      fullName: 'Jordan Taylor',
+      jobTitle: 'Founder & Lead Architect',
+      companyName: shortTitle.toUpperCase().slice(0, 24),
+      tagline: `Innovating in ${topic.slice(0, 54)}`,
+      email: 'hello@nexus-ai.studio',
+      phone: '+1 (555) 019-2834',
+      website: 'https://nexus-ai.studio',
+      location: 'San Francisco, CA',
+      accentColor: '#38BDF8',
+      themeGradient: 'linear-gradient(135deg, #09090B 0%, #18181B 50%, #27272A 100%)',
+    };
+  }
+
+  res.json({
+    success: true,
+    data: { mode, provider: 'gateway-fallback', prompt: topic, result },
+  });
+});
+
 aiRouter.get('/jobs/:jobId', (req, res) => {
   const job = aiJobs[req.params.jobId];
   if (!job) return res.status(404).json({ success: false, message: 'Job not found' });
@@ -260,18 +345,78 @@ app.use(
   createProxyMiddleware({
     target: TEMPLATE_URL,
     changeOrigin: true,
-    pathFilter: '/api/templates',
+    pathFilter: ['/api/templates', '/api/projects'],
     on: {
       error: (err, _req, res) => {
-        (res as any).status(502).json({ error: 'Template service unavailable', detail: String(err) });
+        (res as any).status(502).json({ error: 'Template & Project service unavailable', detail: String(err) });
       },
     },
   })
 );
 
-// Mount AI and Video routers (either proxied or handled directly) with rate limiting
-app.use('/api/ai', aiLimiter, aiRouter);
-app.use('/api/video', aiLimiter, videoRouter);
+// ── Upstream Health Cache for Graceful Fallback ──────────────────────────────
+const healthCache: Record<string, { alive: boolean; checkedAt: number }> = {};
+const HEALTH_TTL_MS = 5000;
+
+async function isUpstreamAlive(baseUrl: string): Promise<boolean> {
+  const now = Date.now();
+  const cached = healthCache[baseUrl];
+  if (cached && now - cached.checkedAt < HEALTH_TTL_MS) {
+    return cached.alive;
+  }
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 500);
+    const res = await fetch(`${baseUrl}/health`, { signal: controller.signal });
+    clearTimeout(timer);
+    const alive = res.ok;
+    healthCache[baseUrl] = { alive, checkedAt: now };
+    return alive;
+  } catch {
+    healthCache[baseUrl] = { alive: false, checkedAt: now };
+    return false;
+  }
+}
+
+function createProxyWithFallback(
+  targetUrl: string,
+  mountPath: string,
+  fallbackRouter: express.Router
+): express.RequestHandler {
+  const proxy = createProxyMiddleware({
+    target: targetUrl,
+    changeOrigin: true,
+    pathRewrite: (path) => `${mountPath}${path === '/' ? '' : path}`,
+    on: {
+      error: (err, _req, res) => {
+        console.warn(`[Gateway] Proxy error for ${mountPath} -> ${targetUrl}:`, err.message);
+        healthCache[targetUrl] = { alive: false, checkedAt: Date.now() };
+        if (!(res as any).headersSent) {
+          (res as any).status(502).json({ success: false, message: `Upstream ${mountPath} unavailable` });
+        }
+      },
+    },
+  });
+
+  return async (req, res, next) => {
+    const alive = await isUpstreamAlive(targetUrl);
+    if (alive) {
+      return proxy(req, res, next);
+    }
+    return fallbackRouter(req, res, next);
+  };
+}
+
+const optionalAuthGate: express.RequestHandler = (req, res, next) => {
+  if (process.env.ENFORCE_AUTH === 'true') {
+    return requireAuth(req, res, next);
+  }
+  return next();
+};
+
+// Mount AI and Video routes: proxy to Python services when healthy, fallback to in-gateway handlers when offline
+app.use('/api/ai', aiLimiter, optionalAuthGate, createProxyWithFallback(AI_GEN_URL, '/api/ai', aiRouter));
+app.use('/api/video', aiLimiter, optionalAuthGate, createProxyWithFallback(VIDEO_URL, '/api/video', videoRouter));
 
 // ── Global Error Handler ──────────────────────────────────────────────────────
 app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {

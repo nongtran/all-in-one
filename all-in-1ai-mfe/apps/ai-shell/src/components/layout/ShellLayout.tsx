@@ -3,9 +3,11 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard, Video, Sparkles, Paintbrush2,
   CreditCard, Globe, LogOut, ChevronLeft, ChevronRight,
-  Layers3, Network,
+  Layers3, Network, Palette, Command,
 } from 'lucide-react';
 import { getCurrentUser, clearAuthData } from '@ai/shared-auth';
+import { CopilotModal } from './CopilotModal';
+import { BrandKitModal } from './BrandKitModal';
 
 interface NavItem { label: string; path: string; icon: React.ElementType; desc: string; color: string; }
 
@@ -27,10 +29,23 @@ export const ShellLayout: React.FC<{ children: React.ReactNode }> = ({ children 
   const [isCollapsed, setIsCollapsed] = useState<boolean>(() => {
     return typeof window !== 'undefined' && localStorage.getItem('ai_sidebar_collapsed') === 'true';
   });
+  const [copilotOpen, setCopilotOpen] = useState(false);
+  const [brandKitOpen, setBrandKitOpen] = useState(false);
 
   useEffect(() => {
     localStorage.setItem('ai_sidebar_collapsed', String(isCollapsed));
   }, [isCollapsed]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCopilotOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   const handleLogout = () => {
     clearAuthData();
@@ -134,12 +149,58 @@ export const ShellLayout: React.FC<{ children: React.ReactNode }> = ({ children 
               </span>
             ) : null)}
           </div>
-          <div style={{ fontSize:12, color:'#475569' }}>All-in-1 AI Platform</div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <button
+              onClick={() => setCopilotOpen(true)}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                padding: '6px 12px',
+                borderRadius: 8,
+                background: 'rgba(124,58,237,0.14)',
+                border: '1px solid rgba(124,58,237,0.35)',
+                color: '#E2E8F0',
+                fontSize: 12,
+                fontWeight: 600,
+                cursor: 'pointer',
+              }}
+            >
+              <Sparkles size={13} color="#A78BFA" />
+              <span>AI Copilot</span>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2, padding: '1px 5px', borderRadius: 4, background: 'rgba(255,255,255,0.08)', fontSize: 10, color: '#94A3B8' }}>
+                <Command size={10} />K
+              </span>
+            </button>
+
+            <button
+              onClick={() => setBrandKitOpen(true)}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 6,
+                padding: '6px 12px',
+                borderRadius: 8,
+                background: 'rgba(245,158,11,0.1)',
+                border: '1px solid rgba(245,158,11,0.28)',
+                color: '#FBBF24',
+                fontSize: 12,
+                fontWeight: 600,
+                cursor: 'pointer',
+              }}
+            >
+              <Palette size={13} />
+              <span>Brand Kit</span>
+            </button>
+          </div>
         </header>
         <main style={{ flex:1, overflowY:'auto' }}>
           {children}
         </main>
       </div>
+
+      <CopilotModal open={copilotOpen} onClose={() => setCopilotOpen(false)} currentPath={location.pathname} />
+      <BrandKitModal open={brandKitOpen} onClose={() => setBrandKitOpen(false)} />
     </div>
   );
 };

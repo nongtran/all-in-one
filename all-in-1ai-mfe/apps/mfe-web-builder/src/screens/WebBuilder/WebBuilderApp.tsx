@@ -22,8 +22,15 @@ import {
   Sliders,
   Eye,
   Check,
+  Palette,
 } from 'lucide-react';
 import { apiClient } from '@ai/shared-api';
+import {
+  consumePendingHandoff,
+  HANDOFF_EVENT_NAME,
+  HandoffPayload,
+  getBrandKit,
+} from '@ai/shared-editor-core';
 import type { TemplateItem } from '@ai/shared-types';
 
 interface WebBlock {
@@ -109,7 +116,39 @@ export const WebBuilderApp: React.FC = () => {
 
   useEffect(() => {
     fetchWebTemplates();
+
+    const applyCopilotWeb = (payload: HandoffPayload | null) => {
+      if (!payload || payload.targetStudio !== 'web-builder' || payload.type !== 'copilot') return;
+      const result = payload.data?.result;
+      if (Array.isArray(result?.blocks) && result.blocks.length > 0) {
+        setBlocks(result.blocks);
+        setSelectedBlockId(result.blocks[0].id);
+      }
+    };
+
+    applyCopilotWeb(consumePendingHandoff('web-builder'));
+
+    const onHandoff = (e: Event) => {
+      const detail = (e as CustomEvent<HandoffPayload>).detail;
+      if (detail?.targetStudio === 'web-builder') {
+        applyCopilotWeb(consumePendingHandoff('web-builder') || detail);
+      }
+    };
+    window.addEventListener(HANDOFF_EVENT_NAME, onHandoff);
+    return () => window.removeEventListener(HANDOFF_EVENT_NAME, onHandoff);
   }, []);
+
+  const handleApplyBrandKit = () => {
+    const kit = getBrandKit();
+    setBlocks((prev) =>
+      prev.map((b) => ({
+        ...b,
+        accentColor: kit.accentColor,
+        ...(b.type === 'navbar' ? { title: kit.brandName } : {}),
+        ...(b.type === 'footer' ? { title: `© 2026 ${kit.brandName}. All rights reserved.` } : {}),
+      }))
+    );
+  };
 
   const fetchWebTemplates = async () => {
     try {
@@ -130,15 +169,39 @@ export const WebBuilderApp: React.FC = () => {
   };
 
   const handleAddBlock = (type: WebBlock['type']) => {
+    const defaultItems =
+      type === 'features'
+        ? [
+            { title: 'AI Automation', desc: 'Automate repetitive creative tasks in seconds.' },
+            { title: 'Instant Publishing', desc: 'Deploy clean responsive pages with one click.' },
+            { title: 'Enterprise Security', desc: 'Built-in authentication and role-based access.' },
+          ]
+        : type === 'pricing'
+        ? [
+            { name: 'Starter', price: '$0', desc: 'Perfect for trying out the platform', popular: false },
+            { name: 'Pro', price: '$29/mo', desc: 'Unlimited exports & priority AI generation', popular: true },
+            { name: 'Team', price: '$99/mo', desc: 'Shared workspaces & custom brand kits', popular: false },
+          ]
+        : undefined;
+
     const newBlock: WebBlock = {
       id: `block-${Date.now()}`,
       type,
-      title: `New ${type.toUpperCase()} Section`,
-      subtitle: 'Add compelling subtitle text here...',
-      buttonText: 'Learn More',
-      bgColor: '#121226',
+      title:
+        type === 'cta'
+          ? 'Ready to launch faster?'
+          : type === 'footer'
+          ? '© 2026 All-in-1 AI Platform. All rights reserved.'
+          : `New ${type.toUpperCase()} Section`,
+      subtitle:
+        type === 'cta'
+          ? 'Start building with AI-powered tools today — no credit card required.'
+          : 'Add compelling subtitle text here...',
+      buttonText: type === 'cta' ? 'Start Free Trial' : 'Learn More',
+      bgColor: type === 'cta' ? '#1A1A38' : '#121226',
       textColor: '#FFFFFF',
-      accentColor: '#7C3AED',
+      accentColor: type === 'cta' ? '#F59E0B' : '#7C3AED',
+      ...(defaultItems ? { items: defaultItems } : {}),
     };
     setBlocks((prev) => [...prev, newBlock]);
     setSelectedBlockId(newBlock.id);
@@ -212,6 +275,66 @@ export const WebBuilderApp: React.FC = () => {
             <a href="${block.buttonUrl || '#'}" class="btn" style="background: ${block.accentColor}; color: #fff; font-size: 16px;">${block.buttonText || 'Get Started'}</a>
           </div>
         </section>`;
+      }
+      if (block.type === 'features') {
+        const cardsHtml = (block.items || [])
+          .map(
+            (item) => `
+            <div style="padding: 24px; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; text-align: left;">
+              <h3 style="font-size: 18px; font-weight: 700; margin-bottom: 8px; color: ${block.textColor};">${item.title || ''}</h3>
+              <p style="font-size: 14px; color: rgba(255,255,255,0.65);">${item.desc || ''}</p>
+            </div>`
+          )
+          .join('\n');
+        return `
+        <section style="background: ${block.bgColor}; padding: 70px 0; text-align: center;">
+          <div class="container">
+            <h2 style="font-size: 32px; font-weight: 700; margin-bottom: 12px; color: ${block.textColor};">${block.title}</h2>
+            <p style="color: rgba(255,255,255,0.65); margin-bottom: 36px;">${block.subtitle || ''}</p>
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 20px;">
+              ${cardsHtml}
+            </div>
+          </div>
+        </section>`;
+      }
+      if (block.type === 'pricing') {
+        const tiersHtml = (block.items || [])
+          .map(
+            (item) => `
+            <div style="padding: 28px; background: ${item.popular ? 'rgba(124,58,237,0.16)' : 'rgba(255,255,255,0.03)'}; border: 1.5px solid ${item.popular ? block.accentColor : 'rgba(255,255,255,0.08)'}; border-radius: 14px; text-align: left;">
+              <div style="font-size: 15px; font-weight: 700; margin-bottom: 6px; color: ${block.textColor};">${item.name || ''}</div>
+              <div style="font-size: 30px; font-weight: 800; margin-bottom: 10px; color: ${block.accentColor};">${item.price || ''}</div>
+              <p style="font-size: 14px; color: rgba(255,255,255,0.65); margin-bottom: 20px;">${item.desc || ''}</p>
+              <a href="${block.buttonUrl || '#'}" class="btn" style="width: 100%; text-align: center; background: ${item.popular ? block.accentColor : 'rgba(255,255,255,0.1)'}; color: #fff;">Choose Plan</a>
+            </div>`
+          )
+          .join('\n');
+        return `
+        <section style="background: ${block.bgColor}; padding: 70px 0; text-align: center;">
+          <div class="container">
+            <h2 style="font-size: 32px; font-weight: 700; margin-bottom: 12px; color: ${block.textColor};">${block.title}</h2>
+            <p style="color: rgba(255,255,255,0.65); margin-bottom: 36px;">${block.subtitle || ''}</p>
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 20px;">
+              ${tiersHtml}
+            </div>
+          </div>
+        </section>`;
+      }
+      if (block.type === 'cta') {
+        return `
+        <section style="background: ${block.bgColor}; padding: 72px 0; text-align: center;">
+          <div class="container">
+            <h2 style="font-size: 34px; font-weight: 800; margin-bottom: 14px; color: ${block.textColor};">${block.title}</h2>
+            <p style="color: rgba(255,255,255,0.7); max-width: 620px; margin: 0 auto 28px;">${block.subtitle || ''}</p>
+            <a href="${block.buttonUrl || '#'}" class="btn" style="background: ${block.accentColor}; color: #fff;">${block.buttonText || 'Get Started'}</a>
+          </div>
+        </section>`;
+      }
+      if (block.type === 'footer') {
+        return `
+        <footer style="background: ${block.bgColor}; padding: 28px 0; text-align: center; border-top: 1px solid rgba(255,255,255,0.08); font-size: 13px; color: ${block.textColor};">
+          <div class="container">${block.title}</div>
+        </footer>`;
       }
       return `
         <section style="background: ${block.bgColor}; padding: 70px 0; text-align: center;">
@@ -291,6 +414,26 @@ export const WebBuilderApp: React.FC = () => {
 
         {/* Actions */}
         <div style={{ display: 'flex', gap: 10 }}>
+          <button
+            onClick={handleApplyBrandKit}
+            title="Apply centralized Brand Kit"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '6px 12px',
+              background: 'rgba(245,158,11,0.12)',
+              border: '1px solid rgba(245,158,11,0.3)',
+              borderRadius: 8,
+              color: '#FBBF24',
+              fontSize: 12,
+              fontWeight: 600,
+              cursor: 'pointer',
+            }}
+          >
+            <Palette size={13} /> Apply Brand Kit
+          </button>
+
           <button
             onClick={() => setIsPreviewOpen(true)}
             style={{
@@ -373,6 +516,48 @@ export const WebBuilderApp: React.FC = () => {
               <Plus size={13} color="#64748B" />
             </button>
           ))}
+
+          {templates.length > 0 && (
+            <div style={{ marginTop: 20, paddingTop: 16, borderTop: '1px solid rgba(255,255,255,0.08)' }}>
+              <div style={{ fontSize: 11, fontWeight: 700, color: '#94A3B8', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 10 }}>
+                Web Templates
+              </div>
+              {templates.map((tpl, idx) => (
+                <button
+                  key={tpl.id || idx}
+                  onClick={() => {
+                    const accentPalette = ['#7C3AED', '#EC4899', '#06B6D4', '#10B981', '#F59E0B'];
+                    const accent = accentPalette[idx % accentPalette.length];
+                    setBlocks((prev) =>
+                      prev.map((b) =>
+                        b.type === 'hero'
+                          ? { ...b, title: `${tpl.name} — Powered by AI`, accentColor: accent }
+                          : { ...b, accentColor: accent }
+                      )
+                    );
+                  }}
+                  style={{
+                    width: '100%',
+                    padding: '8px 10px',
+                    background: 'rgba(255,255,255,0.03)',
+                    border: '1px solid rgba(255,255,255,0.06)',
+                    borderRadius: 8,
+                    color: '#CBD5E1',
+                    fontSize: 12,
+                    marginBottom: 6,
+                    cursor: 'pointer',
+                    textAlign: 'left',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                  }}
+                >
+                  <span>{tpl.name}</span>
+                  <span style={{ fontSize: 10, color: '#64748B' }}>Apply</span>
+                </button>
+              ))}
+            </div>
+          )}
         </aside>
 
         {/* ── Center Stage Web Page ── */}
@@ -566,6 +751,28 @@ export const WebBuilderApp: React.FC = () => {
                     </div>
                   )}
 
+                  {/* CTA BLOCK */}
+                  {block.type === 'cta' && (
+                    <div style={{ padding: '56px 32px', textAlign: 'center', borderTop: '1px solid rgba(255,255,255,0.06)', borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
+                      <h2 style={{ fontSize: 28, fontWeight: 800, color: block.textColor, marginBottom: 10 }}>{block.title}</h2>
+                      <p style={{ fontSize: 14, color: '#94A3B8', maxWidth: 520, margin: '0 auto 24px', lineHeight: 1.6 }}>{block.subtitle}</p>
+                      <button
+                        style={{
+                          padding: '12px 28px',
+                          background: block.accentColor,
+                          border: 'none',
+                          borderRadius: 8,
+                          color: '#fff',
+                          fontSize: 14,
+                          fontWeight: 700,
+                          boxShadow: `0 8px 24px ${block.accentColor}40`,
+                        }}
+                      >
+                        {block.buttonText || 'Get Started'}
+                      </button>
+                    </div>
+                  )}
+
                   {/* FOOTER BLOCK */}
                   {block.type === 'footer' && (
                     <div style={{ padding: '24px 32px', textAlign: 'center', fontSize: 12, color: block.textColor }}>
@@ -692,16 +899,55 @@ export const WebBuilderApp: React.FC = () => {
 
           <div style={{ flex: 1, overflowY: 'auto' }}>
             {blocks.map((block) => (
-              <div key={block.id} style={{ background: block.bgColor, padding: block.type === 'hero' ? '80px 24px' : '48px 24px', textAlign: 'center' }}>
-                <div style={{ maxWidth: 1000, margin: '0 auto' }}>
-                  <h2 style={{ fontSize: block.type === 'hero' ? 40 : 28, fontWeight: 800, color: block.textColor, marginBottom: 12 }}>
-                    {block.title}
-                  </h2>
-                  {block.subtitle && <p style={{ color: '#94A3B8', fontSize: 15, maxWidth: 600, margin: '0 auto 24px' }}>{block.subtitle}</p>}
-                  {block.buttonText && (
-                    <button style={{ padding: '10px 24px', background: block.accentColor, border: 'none', borderRadius: 8, color: '#fff', fontWeight: 700 }}>
-                      {block.buttonText}
-                    </button>
+              <div key={block.id} style={{ background: block.bgColor, padding: block.type === 'navbar' || block.type === 'footer' ? '20px 24px' : block.type === 'hero' ? '80px 24px' : '56px 24px', textAlign: 'center' }}>
+                <div style={{ maxWidth: 1040, margin: '0 auto' }}>
+                  {block.type === 'navbar' ? (
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <div style={{ fontSize: 18, fontWeight: 800, color: block.textColor }}>{block.title}</div>
+                      {block.buttonText && (
+                        <button style={{ padding: '8px 18px', background: block.accentColor, border: 'none', borderRadius: 6, color: '#fff', fontWeight: 700 }}>
+                          {block.buttonText}
+                        </button>
+                      )}
+                    </div>
+                  ) : block.type === 'footer' ? (
+                    <div style={{ fontSize: 13, color: block.textColor }}>{block.title}</div>
+                  ) : (
+                    <>
+                      <h2 style={{ fontSize: block.type === 'hero' ? 40 : 28, fontWeight: 800, color: block.textColor, marginBottom: 12 }}>
+                        {block.title}
+                      </h2>
+                      {block.subtitle && <p style={{ color: '#94A3B8', fontSize: 15, maxWidth: 620, margin: '0 auto 28px' }}>{block.subtitle}</p>}
+                      {block.type === 'features' && (block.items || []).length > 0 && (
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 16, marginBottom: 16, textAlign: 'left' }}>
+                          {(block.items || []).map((item, i) => (
+                            <div key={i} style={{ padding: 20, background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 10 }}>
+                              <div style={{ fontSize: 15, fontWeight: 700, color: '#F1F5F9', marginBottom: 6 }}>{item.title}</div>
+                              <div style={{ fontSize: 13, color: '#94A3B8' }}>{item.desc}</div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      {block.type === 'pricing' && (block.items || []).length > 0 && (
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 16, marginBottom: 16, textAlign: 'left' }}>
+                          {(block.items || []).map((item, i) => (
+                            <div key={i} style={{ padding: 24, background: item.popular ? 'rgba(124,58,237,0.16)' : 'rgba(255,255,255,0.04)', border: `1.5px solid ${item.popular ? block.accentColor : 'rgba(255,255,255,0.08)'}`, borderRadius: 12 }}>
+                              <div style={{ fontSize: 14, fontWeight: 700, color: '#E2E8F0', marginBottom: 4 }}>{item.name}</div>
+                              <div style={{ fontSize: 26, fontWeight: 800, color: block.accentColor, marginBottom: 8 }}>{item.price}</div>
+                              <div style={{ fontSize: 13, color: '#94A3B8', marginBottom: 16 }}>{item.desc}</div>
+                              <button style={{ width: '100%', padding: '8px', background: item.popular ? block.accentColor : 'rgba(255,255,255,0.08)', border: 'none', borderRadius: 6, color: '#fff', fontSize: 12, fontWeight: 700 }}>
+                                Choose Plan
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      {(block.type === 'hero' || block.type === 'cta') && block.buttonText && (
+                        <button style={{ padding: '12px 26px', background: block.accentColor, border: 'none', borderRadius: 8, color: '#fff', fontWeight: 700 }}>
+                          {block.buttonText}
+                        </button>
+                      )}
+                    </>
                   )}
                 </div>
               </div>

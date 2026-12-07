@@ -20,6 +20,8 @@ interface ToolbarProps {
   onClear: () => void;
   onExportPng: () => void;
   onExportJson: () => void;
+  onCopyMermaid: () => void;
+  onOpenMermaidSource?: () => void;
   onImportJson: (file: File) => void;
 }
 
@@ -37,6 +39,8 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   onClear,
   onExportPng,
   onExportJson,
+  onCopyMermaid,
+  onOpenMermaidSource,
   onImportJson,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -307,6 +311,27 @@ export const Toolbar: React.FC<ToolbarProps> = ({
         >
           <FileCode size={13} />
           <span>JSON</span>
+        </button>
+
+        <button
+          onClick={onOpenMermaidSource || onCopyMermaid}
+          title="View & copy Mermaid source"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 4,
+            padding: '6px 10px',
+            borderRadius: 7,
+            background: 'rgba(124,58,237,0.12)',
+            border: '1px solid rgba(124,58,237,0.35)',
+            color: '#A78BFA',
+            fontSize: 11,
+            fontWeight: 600,
+            cursor: 'pointer',
+          }}
+        >
+          <FileCode size={13} />
+          <span>Mermaid</span>
         </button>
 
         <button
